@@ -22,7 +22,7 @@
 #include <string.h>
 
 #include "sha1.h"
-#include "sxe-time.h"
+#include "kit-timestamp.h"
 #include "tap.h"
 
 char value[] = "the quick brown fox jumped over the lazy dog 01234567890!@#$%^&*";
@@ -30,14 +30,14 @@ char value[] = "the quick brown fox jumped over the lazy dog 01234567890!@#$%^&*
 int
 main(void)
 {
-    SXE_TIME    start_time;
-    unsigned    i;
-    SOPHOS_SHA1 sha1;
+    kit_timestamp_t start_time;
+    unsigned        i;
+    SOPHOS_SHA1     sha1;
 
     plan_tests(1);
-    start_time = sxe_time_get();
+    start_time = kit_timestamp_get();
 
-    for (i = 0; sxe_time_get() - start_time < sxe_time_from_unix_time(1); i++) {
+    for (i = 0; kit_timestamp_get() - start_time < KIT_TIMESTAMP_1_SEC; i++) {
         sophos_sha1(value, sizeof(value) - 1, (char *)&sha1);
     }
 

@@ -19,15 +19,16 @@
  * THE SOFTWARE.
  */
 
+#include <assert.h>
 #include <string.h>
+#include <tap.h>
 
-#include "mock.h"
+#include "kit-mock.h"
 #include "sxe.h"
 #include "sxe-log.h"
 #include "sxe-pool-tcp.h"
 #include "sxe-socket.h"
-#include "sxe-test.h"
-#include "tap.h"
+#include "sxe-test-ev.h"
 
 #ifdef WINDOWS_NT
 #else
@@ -148,6 +149,15 @@ process_all_libev_events(void)
     ev_loop(ev_default_loop(EVFLAG_AUTO), EVLOOP_NONBLOCK);
     SXER6("return");
     return;
+}
+
+static double
+sxe_get_time_in_seconds(void)
+{
+    struct timeval tv;
+
+    assert(gettimeofday(&tv, NULL) >= 0);
+    return (double)tv.tv_sec + 1.e-6 * (double)tv.tv_usec;
 }
 
 static void

@@ -21,10 +21,11 @@
 
 #include <string.h>
 
-#include "mock.h"
+#include "kit-mock.h"
 #include "sxe.h"
 #include "sxe-log.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -89,8 +90,8 @@ static MOCK_SOCKET SXE_STDCALL
 test_mock_accept(SXE_SOCKET sock, struct sockaddr * peer_addr, MOCK_SOCKLEN_T * peer_addr_size)
 {
     SXEE6("test_mock_accept(sock=%d,peer_addr=%p,peer_addr_size=%p)", sock, peer_addr, peer_addr_size);
-    SXEL6("tap_ev_push(%s=%d, sock=%d, peer_addr=%p, peer_addr_size=%d);", __func__, 3, sock, tap_dup(peer_addr, *peer_addr_size), *peer_addr_size);
-    tap_ev_push(__func__, 3, "sock", sock, "peer_addr", tap_dup(peer_addr, *peer_addr_size), "peer_addr_size", *peer_addr_size);
+    SXEL6("tap_ev_push(%s=%d, sock=%d, peer_addr=%p, peer_addr_size=%d);", __func__, 3, sock, test_leak(tap_dup(peer_addr, *peer_addr_size)), *peer_addr_size);
+    tap_ev_push(__func__, 3, "sock", sock, "peer_addr", test_leak(tap_dup(peer_addr, *peer_addr_size)), "peer_addr_size", *peer_addr_size);
     sxe_socket_set_last_error(SXE_SOCKET_ERROR(EINVAL));
     MOCK_SET_HOOK(accept, accept);
     SXER6("return -1 // error=EINVAL");
@@ -179,8 +180,8 @@ static MOCK_SSIZE_T SXE_STDCALL
 test_mock_send(SXE_SOCKET sock, const MOCK_SOCKET_VOID *buf, MOCK_SOCKET_SSIZE_T count, int flags)
 {
     SXEE6("test_mock_send(sock=%d, buf=%p, count=%zu, flags=%d)", sock, buf, count, flags);
-    SXEL6("tap_ev_push(%s=%d, sock=%d, buf=%p, count=%zu, flags=%d);", __func__, 4, sock, tap_dup(buf, count), count, flags);
-    tap_ev_push(__func__, 4, "sock", sock, "buf", tap_dup(buf, count), "count", count, "flags", flags);
+    SXEL6("tap_ev_push(%s=%d, sock=%d, buf=%p, count=%zu, flags=%d);", __func__, 4, sock, test_leak(tap_dup(buf, count)), count, flags);
+    tap_ev_push(__func__, 4, "sock", sock, "buf", test_leak(tap_dup(buf, count)), "count", count, "flags", flags);
     sxe_socket_set_last_error(test_mock_send_error);
     SXER6("return -1");
     return -1;
@@ -236,12 +237,15 @@ main(void)
     is(sxe_connect(first_connector, "127.0.0.1", SXE_LOCAL_PORT(listener)), SXE_RETURN_OK,  "1st connector: Initiated connection on first connector");
     ok((ev = test_tap_ev_queue_shift_wait(client_queue, 2)) != NULL,         "1st connector: Got first client event");
     is_eq(tap_ev_identifier(ev),           "test_event_client_connected",    "1st connector: First event is SXE client connected");
+    tap_ev_free(ev);
 
     ok((ev = test_tap_ev_shift_wait(2)),                                     "1st connector: Got first server event");
     is_eq(tap_ev_identifier(ev),           "test_mock_accept",               "1st connector: First server event is accept() system call");
+    tap_ev_free(ev);
     /* MOCK_SET_HOOK(accept, accept); <-- note: moved into test_mock_accept() otherwise race condition! */
     ok((ev = test_tap_ev_shift_wait(2)) != NULL,                             "1st connector: Got another server event");
     is_eq(tap_ev_identifier(ev),           "test_event_connected",           "1st connector: Second server event is SXE server connected");
+    tap_ev_free(ev);
 
     is(tap_ev_length(),                   0,                                 "1st connector: No more client events for now");
     is(tap_ev_queue_length(client_queue), 0,                                 "1st connector: No more client events for now");
@@ -251,10 +255,12 @@ main(void)
     is(sxe_connect(second_connector, "127.0.0.1", SXE_LOCAL_PORT(listener)), SXE_RETURN_OK, "2nd connector: Initiated connection on second connector");
     ok((ev = test_tap_ev_queue_shift_wait(client_queue, 2)) != NULL,         "2nd connector: Got first client event");
     is_eq(tap_ev_identifier(ev),     "test_event_client_connected",          "2nd connector: First event is client connected");
+    tap_ev_free(ev);
     ok((ev = test_tap_ev_queue_shift_wait(client_queue, 2)) != NULL,         "2nd connector: Got second client event");
     is_eq(tap_ev_identifier(ev),     "test_event_client_close",              "2nd connector: Second event is client close");
     is(tap_ev_arg(ev, "this"),       second_connector,                       "2nd connector: Second connector closed");
     is(SXE_CAST_NOCONST(unsigned, tap_ev_arg(ev, "buf_used")), 0,            "2nd connector: 0 bytes in receive buffer");
+    tap_ev_free(ev);
 
     /* Close and reallocate connections.
      */
@@ -265,6 +271,7 @@ main(void)
     is_eq(tap_ev_identifier(ev), "test_event_close",                         "Reallocate: It's a server close event");
     ok(tap_ev_arg(ev, "this") !=  first_connector,                           "Reallocate: First connection close indication");
     is(tap_ev_arg(ev, "buf_used"), 0,                                        "Reallocate: 0 bytes in receive buffer");
+    tap_ev_free(ev);
 
     /* Third connector uses a specific port so sxe will bind() the socket and we can test bind() failures */
     third_connector = sxe_new_tcp(NULL, "127.0.0.1", TEST_PORT, test_event_client_connected, test_event_client_read, test_event_client_close);
@@ -299,6 +306,7 @@ main(void)
     is_eq(tap_ev_identifier(ev), "test_event_client_close",                  "Connection failure: It's a client close event");
     is(tap_ev_arg(ev, "this"), first_connector,                              "Connection failure: third connection close indication" );
     is(SXE_CAST_NOCONST(unsigned, tap_ev_arg(ev, "buf_used")), 0,            "Connection failure: 0 bytes in receive buffer");
+    tap_ev_free(ev);
 
     listener = sxe_new_tcp(NULL, "INADDR_ANY", SXE_LOCAL_PORT(listener), test_event_connected, test_event_read, test_event_close);
     is(sxe_listen(listener), SXE_RETURN_OK,                                  "Reconnect failure: Recreated listener");
@@ -308,13 +316,16 @@ main(void)
     ok((ev = test_tap_ev_queue_shift_wait(client_queue, 2)) != NULL,         "Reconnect failure: Got a client event");
     is_eq(tap_ev_identifier(ev), "test_event_client_close",                  "Reconnect failure: It's a client close event");
     is(tap_ev_arg(ev, "this"), first_connector,                              "Reconnect failure: Closed connection is the first connector");
+    tap_ev_free(ev);
     ok((ev = test_tap_ev_shift_wait(2)) != NULL,                             "Reconnect failure: Got a server event");
     is_eq(tap_ev_identifier(ev), "test_event_connected",                     "Reconnect failure: It's a connected event");
     connectee = SXE_CAST_NOCONST(SXE *, tap_ev_arg(ev, "this"));
     ok(connectee != first_connector,                                         "Reconnect failure: It's not the first connector");
+    tap_ev_free(ev);
     ok((ev = test_tap_ev_shift_wait(2)) != NULL,                             "Reconnect failure: Got another server event");
     is_eq(tap_ev_identifier(ev), "test_event_close",                         "Reconnect failure: It's a closed event");
     is(tap_ev_arg(ev, "this"), connectee,                                    "Reconnect failure: It's not the connectee");
+    tap_ev_free(ev);
     MOCK_SET_HOOK(getsockopt, getsockopt);
 
     /* Test send failures. */
@@ -332,9 +343,11 @@ main(void)
     ok((ev = test_tap_ev_queue_shift_wait(client_queue, 2)) != NULL,         "Send failure: Got client event");
     is_eq(tap_ev_identifier(ev), "test_event_client_connected",              "Send failure: Client connected event");
     is(tap_ev_arg(ev, "this"), first_connector,                              "Send failure: It's on the first connector");
+    tap_ev_free(ev);
     ok((ev = test_tap_ev_shift_wait(2)) != NULL,                             "Send failure: Got a server event");
     is_eq(tap_ev_identifier(ev), "test_event_connected",                     "Send failure: Server connected event (connectee)");
     connectee = SXE_CAST_NOCONST(SXE *, tap_ev_arg(ev, "this"));
+    tap_ev_free(ev);
     ok(connectee != first_connector,                                         "Send failure: It's not on the first connector");
 
     /* Fake a stale read on the connectee (for code coverage)
@@ -367,6 +380,7 @@ main(void)
     sxe_close(listener);
     test_process_all_libev_events();    /* Post process any unexpected events triggered by the close. */
     is(tap_ev_length(), 0,                                                   "Double close: No further events generated");
+    test_plug();
 
     is(sxe_fini(), SXE_RETURN_OK,                                            "finished with sxe");
     return exit_status();

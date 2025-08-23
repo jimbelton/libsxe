@@ -27,6 +27,7 @@
 #include <time.h>      /* For sxe_buffer_ftime   */
 
 #include "sxe-list.h"
+#include "sxe-log.h"
 
 #define SXE_BUFFER_EMPTY      ((const SXE_BUFFER *)sxe_buffer_empty)
 #define SXE_BUFFER_CAST(text) ((const SXE_BUFFER *)((text)[0] == '\0' ? sxe_buffer_empty : (const char *)(text)))

@@ -23,7 +23,8 @@
 #include <string.h>
 
 #include "sxe-httpd.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -84,7 +85,7 @@ test_event_client_read(SXE * this, int length)
 {
     SXE_UNUSED_PARAMETER(length);
     SXEE6I("%s(this=%p, buf='%.*s')", __func__, this, SXE_BUF_USED(this), SXE_BUF(this));
-    tap_ev_push(__func__, 3, "this", this, "buf", tap_dup(SXE_BUF(this), SXE_BUF_USED(this)), "used", SXE_BUF_USED(this));
+    tap_ev_push(__func__, 3, "this", this, "buf", test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))), "used", SXE_BUF_USED(this));
     sxe_buf_clear(this);
     SXER6("return");
 }
@@ -135,6 +136,7 @@ main(void)
 
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_client_connected", "Got a connected event");
     is(tap_ev_arg(ev, "this"), client,                                                "On the client");
+    tap_ev_free(ev);
     SXEA1((fd = open("../sxe-httpd.c", O_RDONLY)) >= 0,                              "Failed to open '../sxe-httpd.c': %s", strerror(errno));
     SXEA1(fstat(fd, &file_status)                          >= 0,                              "fstat failed: %s", strerror(errno));
     length = snprintf(buffer, sizeof(buffer), "POST /sxe-httpd.c HTTP/1.1\r\nContent-Type: text/plain\r\n"
@@ -147,35 +149,46 @@ main(void)
     request = SXE_CAST_NOCONST(SXE_HTTPD_REQUEST *, tap_ev_arg(ev, "request"));
     is(SXE_CAST(int, tap_ev_arg(ev, "url_length")), (int)strlen("/sxe-httpd.c"),     "Request URL has the expected length");
     is_strncmp(tap_ev_arg(ev, "url"), "/sxe-httpd.c", strlen("/sxe-httpd.c"),         "Request is for URL '/sxe-httpd.c'");
+    tap_ev_free(ev);
 
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_client_file_sent", "Got a file-sent event");
+    tap_ev_free(ev);
 
     is_eq(test_tap_ev_queue_identifier_wait(test_queue, TEST_WAIT, &ev), "test_event_httpd_respond", "Got a respond event");
     request = SXE_CAST_NOCONST(SXE_HTTPD_REQUEST *, tap_ev_arg(ev, "request"));
+    tap_ev_free(ev);
     sxe_httpd_response_simple(request, test_event_httpd_sent, NULL, 200, "OK", NULL, NULL);
     is_eq(test_tap_ev_queue_identifier_wait(test_queue, TEST_WAIT, &ev), "test_event_httpd_sent", "Server finished sending");
+    tap_ev_free(ev);
 
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_client_read",      "Got a read event");
     is(SXE_CAST(int, tap_ev_arg(ev, "used")), (int)strlen(TEST_200_RESPONSE),        "POST response has expected length");
     is_strncmp(tap_ev_arg(ev, "buf"), TEST_200_RESPONSE, strlen(TEST_200_RESPONSE),   "POST response is a 200 OK");
+    tap_ev_free(ev);
     SXE_WRITE_LITERAL(client, "GET / HTTP/1.1\r\nHost: foobar\r\nConnection: close\r\n\r\n");
 
     is_eq(test_tap_ev_queue_identifier_wait(test_queue, TEST_WAIT, &ev), "test_event_httpd_request", "Got a request event");
     request = SXE_CAST_NOCONST(SXE_HTTPD_REQUEST *, tap_ev_arg(ev, "request"));
     is(SXE_CAST(int, tap_ev_arg(ev, "url_length")), (int)strlen("/"),                "Request URL has the expected length");
     is_strncmp(tap_ev_arg(ev, "url"), "/", strlen("/"),                               "Request is for URL '/'");
+    tap_ev_free(ev);
 
     is_eq(test_tap_ev_queue_identifier_wait(test_queue, TEST_WAIT, &ev), "test_event_httpd_respond", "Got a respond event");
     request = SXE_CAST_NOCONST(SXE_HTTPD_REQUEST *, tap_ev_arg(ev, "request"));
+    tap_ev_free(ev);
     sxe_httpd_response_simple(request, test_event_httpd_sent, NULL, 200, "OK", NULL, "Connection", "close", NULL);
     is_eq(test_tap_ev_queue_identifier_wait(test_queue, TEST_WAIT, &ev), "test_event_httpd_sent", "Server finished sending");
+    tap_ev_free(ev);
     sxe_close(request->sxe);
 
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_client_read",      "Got a read event");
     is(SXE_CAST(int, tap_ev_arg(ev, "used")), (int)strlen(TEST_200_CLOSE_RESPONSE),  "GET response has expected length");
     is_strncmp(tap_ev_arg(ev, "buf"), TEST_200_CLOSE_RESPONSE, strlen(TEST_200_CLOSE_RESPONSE),
                                                                                       "GET response is a 200 OK with close");
+    tap_ev_free(ev);
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_client_close",     "Got a close event");
+    tap_ev_free(ev);
+    test_plug();
 #endif
 
     return exit_status();

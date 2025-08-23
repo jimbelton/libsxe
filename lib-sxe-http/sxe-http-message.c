@@ -70,7 +70,7 @@ sxe_http_message_increase_buffer_length(SXE_HTTP_MESSAGE * message, unsigned buf
 }
 
 static SXE_RETURN
-sxe_http_message_skip_whitespace(SXE_HTTP_MESSAGE * message, unsigned * offset_inout)
+sxe_http_message_skip_whitespace(const SXE_HTTP_MESSAGE * message, unsigned * offset_inout)
 {
     SXE_RETURN result = SXE_RETURN_WARN_WOULD_BLOCK;
 

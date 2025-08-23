@@ -29,7 +29,8 @@
 #include "ev.h"
 #include "sxe.h"
 #include "sxe-spawn.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -58,7 +59,7 @@ static void
 test_event_read(SXE * this, int length)
 {
     SXEE6I("test_event_read(length=%d)", length);
-    tap_ev_push(__func__, 2, "length", length, "buffer", tap_dup(SXE_BUF(this), SXE_BUF_USED(this)));
+    tap_ev_push(__func__, 2, "length", length, "buffer", test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))));
     SXER6I("return");
 }
 
@@ -269,6 +270,8 @@ main(int argc, char ** argv)
 
     /* TODO - Spawn test: Make sure that we can spawn multiple processes */
     /* TODO - Spawn test: Test child is killed when ctrl-c used on spawn parent */
+
+    test_plug();
 
 #endif
     return exit_status();

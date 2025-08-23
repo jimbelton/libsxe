@@ -85,14 +85,14 @@ rotates.
 -------------------------------------------------------------------------------
 */
 #define mix(a,b,c) \
-{ \
+do { \
   a -= c;  a ^= rot(c, 4);  c += b; \
   b -= a;  b ^= rot(a, 6);  a += c; \
   c -= b;  c ^= rot(b, 8);  b += a; \
   a -= c;  a ^= rot(c,16);  c += b; \
   b -= a;  b ^= rot(a,19);  a += c; \
   c -= b;  c ^= rot(b, 4);  b += a; \
-}
+} while (0)
 
 /*
 -------------------------------------------------------------------------------
@@ -120,7 +120,7 @@ and these came close:
 -------------------------------------------------------------------------------
 */
 #define final(a,b,c) \
-{ \
+do { \
   c ^= b; c -= rot(b,14); \
   a ^= c; a -= rot(c,11); \
   b ^= a; b -= rot(a,25); \
@@ -128,7 +128,7 @@ and these came close:
   a ^= c; a -= rot(c,4);  \
   b ^= a; b -= rot(a,14); \
   c ^= b; c -= rot(b,24); \
-}
+} while (0)
 
 /*
 --------------------------------------------------------------------
@@ -263,7 +263,7 @@ uint32_t hashlittle( const void *key, size_t length, uint32_t initval)
   u.ptr = key;
   if (HASH_LITTLE_ENDIAN && ((u.i & 0x3) == 0)) {
     const uint32_t *k = (const uint32_t *)key;         /* read 32-bit chunks */
-#ifdef VALGRIND
+#if defined VALGRIND || defined MAK_CHECKED
     const uint8_t  *k8;
 #endif
 
@@ -288,7 +288,7 @@ uint32_t hashlittle( const void *key, size_t length, uint32_t initval)
      * still catch it and complain.  The masking trick does make the hash
      * noticably faster for short strings (like English words).
      */
-#ifndef VALGRIND
+#if !defined VALGRIND && !defined MAK_CHECKED
 
     switch(length)
     {
@@ -450,7 +450,7 @@ void hashlittle2(
   u.ptr = key;
   if (HASH_LITTLE_ENDIAN && ((u.i & 0x3) == 0)) {
     const uint32_t *k = (const uint32_t *)key;         /* read 32-bit chunks */
-#ifdef VALGRIND
+#if defined VALGRIND || defined MAK_CHECKED
     const uint8_t  *k8;
 #endif
 
@@ -475,7 +475,7 @@ void hashlittle2(
      * still catch it and complain.  The masking trick does make the hash
      * noticably faster for short strings (like English words).
      */
-#ifndef VALGRIND
+#if !defined VALGRIND && !defined MAK_CHECKED
 
     switch(length)
     {
@@ -627,7 +627,7 @@ uint32_t hashbig( const void *key, size_t length, uint32_t initval)
   u.ptr = key;
   if (HASH_BIG_ENDIAN && ((u.i & 0x3) == 0)) {
     const uint32_t *k = (const uint32_t *)key;         /* read 32-bit chunks */
-#ifdef VALGRIND
+#if defined VALGRIND || defined MAK_CHECKED
     const uint8_t  *k8;
 #endif
 
@@ -652,7 +652,7 @@ uint32_t hashbig( const void *key, size_t length, uint32_t initval)
      * still catch it and complain.  The masking trick does make the hash
      * noticably faster for short strings (like English words).
      */
-#ifndef VALGRIND
+#if !defined VALGRIND && !defined MAK_CHECKED
 
     switch(length)
     {

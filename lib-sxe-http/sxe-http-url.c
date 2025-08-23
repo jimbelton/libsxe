@@ -69,9 +69,8 @@ sxe_http_url_parse(SXE_HTTP_URL * url_out, const char * string, unsigned string_
 
     /* TODO: If needed, add support for username:password@ in URLs */
 
-    /* Parse the hostname
-     */
     for (start = idx; (idx < string_maximum_length) && (string[idx] != '\0') && (string[idx] != ':') && (string[idx] != '/'); idx++) {
+        /* Parse the hostname */
     }
 
     if (idx == start) {

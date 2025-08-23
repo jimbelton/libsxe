@@ -19,39 +19,55 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
- 
+
 /* This file contains includable code and should only be used in test programs.
  */
 
 #ifndef __SXE_TEST_TAP_EV_H__
 #define __SXE_TEST_TAP_EV_H__ 1
- 
+
 #include <errno.h>
 #include <string.h>
 #include <sys/time.h>
+#include <tap.h>
 
 #include "ev.h"
+#include "kit-timestamp.h"
 #include "sxe.h"
 #include "sxe-log.h"
-#include "sxe-time.h"
 #include "sxe-util.h"
-#include "tap.h"
 
 #ifdef gettimeofday
 #   define SXE_TEST_TAP_EV_mock_gettimeofday gettimeofday
 #   undef  gettimeofday
 #endif
 
-static void test_ev_loop_wait(ev_tstamp);
-static void test_process_all_libev_events(void);
+/* Must forward declare these functions here because they are defined in sxe-test-ev.h, which includes this file.
+ */
+static __attribute__ ((unused)) void test_ev_loop_wait(ev_tstamp);
+static __attribute__ ((unused)) void test_process_all_libev_events(void);
 
-static __attribute__ ((unused)) SXE_TIME
+static inline kit_timestamp_t
+kit_timestamp_from_double_seconds(double seconds)
+{
+    return ((kit_timestamp_t)seconds << KIT_TIMESTAMP_BITS_IN_FRACTION)
+         + (kit_timestamp_t)(((seconds - (double)(uint64_t)seconds)) * KIT_TIMESTAMP_1_SEC);
+}
+
+static inline double
+kit_timestamp_to_double_seconds(kit_timestamp_t timestamp)
+{
+    return (double)(timestamp >> KIT_TIMESTAMP_BITS_IN_FRACTION)
+         + (double)(timestamp % KIT_TIMESTAMP_1_SEC) / KIT_TIMESTAMP_1_SEC;
+}
+
+static __attribute__ ((unused)) kit_timestamp_t
 local_get_time(void)
 {
     struct timeval tv;
 
     SXEA1(gettimeofday(&tv, NULL) >= 0, "gettimeofday failed: %s", strerror(errno));
-    return SXE_TIME_FROM_TIMEVAL(&tv);
+    return kit_timestamp_from_timeval(&tv);
 }
 
 static __attribute__ ((unused)) unsigned
@@ -67,12 +83,12 @@ test_tap_ev_length_nowait(void)
 static __attribute__ ((unused)) tap_ev
 test_tap_ev_queue_shift_wait_or_what(tap_ev_queue queue, ev_tstamp seconds, int at_timeout)
 {
-    tap_ev event;
-    SXE_TIME deadline;
-    SXE_TIME current;
-    SXE_TIME wait_time;
+    tap_ev          event;
+    kit_timestamp_t deadline;
+    kit_timestamp_t current;
+    kit_timestamp_t wait_time;
 
-    wait_time = SXE_TIME_FROM_DOUBLE_SECONDS(seconds);
+    wait_time = kit_timestamp_from_double_seconds(seconds);
     deadline  = local_get_time() + wait_time;
 
     for (;;) {
@@ -83,7 +99,7 @@ test_tap_ev_queue_shift_wait_or_what(tap_ev_queue queue, ev_tstamp seconds, int 
         }
 
         if (sxe_get_deferred_count() == 0) {
-            test_ev_loop_wait(SXE_TIME_TO_DOUBLE_SECONDS(wait_time));
+            test_ev_loop_wait(kit_timestamp_to_double_seconds(wait_time));
             event = tap_ev_queue_shift(queue);
             if (event != NULL) {
                 return event;
@@ -194,6 +210,7 @@ test_ev_queue_wait_read(tap_ev_queue queue, ev_tstamp seconds, tap_ev * ev_ptr, 
 
         memcpy(&buffer[used], tap_ev_arg(*ev_ptr, "buf"), SXE_CAST(unsigned, tap_ev_arg(*ev_ptr, "used")));
         used += SXE_CAST(unsigned, tap_ev_arg(*ev_ptr, "used"));
+        tap_ev_free(*ev_ptr);
 
         if (used == expected_length) {
             pass("Read %u bytes on %s", used, who);

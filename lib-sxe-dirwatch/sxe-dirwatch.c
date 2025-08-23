@@ -50,10 +50,10 @@ static SXE_LIST         sxe_dirwatch_list;
 static void
 sxe_dirwatch_event(EV_P_ ev_io * io, int revents)
 {
-    char                   buffer[8192];
-    int                    length;
-    unsigned               offset;
-    struct inotify_event * event;
+    char                         buffer[8192];
+    int                          length;
+    unsigned                     offset;
+    const struct inotify_event * event;
 
     SXE_UNUSED_PARAMETER(revents);
     SXEE6("(fd=%d, revents=%08x)", io->fd, revents);
@@ -138,9 +138,9 @@ void
 sxe_dirwatch_add(SXE_DIRWATCH * dirwatch, const char * directory, unsigned flags,
                  void(*notify)(EV_P_ const char * file, int revents,void * user_data), void * user_data)
 {
-    char   buffer[PATH_MAX];
-    char * cwd;
-    int    inotify_flags = IN_MASK_ADD | IN_ONLYDIR;
+    char         buffer[PATH_MAX];
+    const char * cwd;
+    int          inotify_flags = IN_MASK_ADD | IN_ONLYDIR;
 
     SXEE6("(dirwatch=%p, directory=%s, flags=0x%x, notify=%p, user_data=%p)", dirwatch, directory, flags, notify, user_data);
 

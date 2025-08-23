@@ -24,12 +24,12 @@
 #include <stdlib.h>
 #include <limits.h>
 
-#include "mock.h"
-#include "sxe-alloc.h"
+#include "kit-mock.h"
+#include "kit-alloc.h"
 #include "sxe.h"
 #include "sxe-log.h"
 #include "sxe-socket.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -159,8 +159,8 @@ main(void)
 
     sxe_log_set_level(SXE_LOG_LEVEL_TRACE);
     plan_tests(23);
-    uint64_t start_allocations = sxe_allocations;
-    sxe_alloc_diagnostics      = true;
+    uint64_t start_allocations = kit_memory_allocations();
+    KIT_ALLOC_SET_LOG(1);
 
     sxe_register(3, 0);
 
@@ -171,8 +171,10 @@ main(void)
     ok((client = sxe_new_tcp(NULL, "INADDR_ANY", 0, test_event_connected, test_event_read, test_event_close)) != NULL,
         "Got new TCP SXE for client");
     is(sxe_connect(client, "127.0.0.1", SXE_LOCAL_PORT(server)), SXE_RETURN_OK, "SXE connecting from client");
-    is_eq(test_tap_ev_identifier_wait(TEST_WAIT, NULL), "test_event_connected", "SXE connected from client");
-    is_eq(test_tap_ev_identifier_wait(TEST_WAIT, NULL), "test_event_connected", "SXE connected from server");
+    is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_connected", "SXE connected from client");
+    tap_ev_free(ev);
+    is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_connected", "SXE connected from server");
+    tap_ev_free(ev);
 
     /* Write a file larger than the send buffer size */
     size = sizeof(tcp_send_buffer_size);
@@ -196,7 +198,7 @@ main(void)
     }
 
     SXEA1(stat(tempfile, &in_stat) >= 0,                                "Failed to stat '%s'", tempfile);
-    SXEA1((test_buf = sxe_malloc(test_buf_size = in_stat.st_size)) != NULL, "Failed to allocate %u byte buffer", test_buf_size);
+    SXEA1((test_buf = kit_malloc(test_buf_size = in_stat.st_size)) != NULL, "Failed to allocate %u byte buffer", test_buf_size);
     SXEL1("Created a tempfile %ld bytes (send buffer %u)", SXE_CAST(long, in_stat.st_size), tcp_send_buffer_size);
 
     /* Test a small send */
@@ -208,8 +210,10 @@ main(void)
        "sxe_sendfile() returns OK - %u bytes were written immediately", TEST_SMALL_SEND_SIZE);
     is_eq(tap_ev_identifier(ev = tap_ev_shift()), "test_event_sendfile_complete", "Called back before sxe_sendfile() completed");
     is(tap_ev_arg(ev, "sxe_return"), SXE_RETURN_OK, "Sendfile operation was successful");
+    tap_ev_free(ev);
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_read", "SXE server got read event");
     is(tap_ev_arg(ev, "length"), TEST_SMALL_SEND_SIZE, "Server got first %u bytes", TEST_SMALL_SEND_SIZE);
+    tap_ev_free(ev);
 
     /* Test a big send; size required to overun the output buffer was determined experimentally */
 
@@ -220,14 +224,17 @@ main(void)
     is(tap_ev_length(), 0, "Callback is not called when sxe_sendfile() is incomplete");
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_sendfile_complete", "SXE sendfile completed asynchronously");
     is(tap_ev_arg(ev, "sxe_return"), SXE_RETURN_OK, "Sendfile operation was successful");
+    tap_ev_free(ev);
     is(tap_ev_length(), 0, "Server has not yet received the entire file");
 
     /* Test sending the rest of the file */
 
     is(sxe_sendfile(client, in_fd, &offset, test_buf_size, test_event_sendfile_complete), SXE_RETURN_IN_PROGRESS,
        "sxe_sendfile() returns IN_PROGRESS when not all bytes are written");
-    is_eq(test_tap_ev_identifier_wait(TEST_WAIT, NULL), "test_event_sendfile_complete", "SXE sendfile completed asynchronously");
-    is_eq(test_tap_ev_identifier_wait(TEST_WAIT, NULL), "test_event_read",              "Server got the rest of the file");
+    is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_sendfile_complete", "SXE sendfile completed asynchronously");
+    tap_ev_free(ev);
+    is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_read",              "Server got the rest of the file");
+    tap_ev_free(ev);
     diag("received %u of %u", test_buf_length, test_buf_size);
     close(in_fd);
 
@@ -257,10 +264,13 @@ main(void)
     is(sxe_sendfile(client, in_fd, &offset, test_buf_size, test_event_sendfile_complete), SXE_RETURN_ERROR_WRITE_FAILED,
        "sxe_sendfile() returns ERROR_WRITE_FAILED when sendfile fails");
 
-    sxe_free(test_buf);
+    sxe_close(server);
+    sxe_close(client);
+
+    kit_free(test_buf);
     unlink(tempfile);
     sxe_fini();
-    is(sxe_allocations, start_allocations, "No memory was leaked");
+    is(kit_memory_allocations(), start_allocations, "No memory was leaked");
 #endif
 
     return exit_status();

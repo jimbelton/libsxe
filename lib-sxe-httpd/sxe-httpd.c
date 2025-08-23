@@ -95,7 +95,7 @@ sxe_httpd_give_buffers(SXE_HTTPD * self, SXE_LIST * buffers)
 static void
 sxe_httpd_default_connect_handler(SXE_HTTPD_REQUEST *request) /* Coverage Exclusion - todo: win32 coverage */
 {
-    SXE * this = request->sxe; /* Coverage Exclusion - todo: win32 coverage */
+    const SXE * this = request->sxe; /* Coverage Exclusion - todo: win32 coverage */
     SXE_UNUSED_PARAMETER(this);
     SXE_UNUSED_PARAMETER(request);
     SXEE7I("(request=%p)", request);
@@ -106,7 +106,7 @@ static void
 sxe_httpd_default_request_handler(SXE_HTTPD_REQUEST *request, const char * method, unsigned method_length,
                                   const char * url, unsigned url_length, const char * version, unsigned version_length)
 {
-    SXE * this = request->sxe;
+    const SXE * this = request->sxe;
     SXE_UNUSED_PARAMETER(this);
     SXE_UNUSED_PARAMETER(request);
     SXE_UNUSED_PARAMETER(method);
@@ -124,7 +124,7 @@ static void
 sxe_httpd_default_header_handler(SXE_HTTPD_REQUEST * request, const char * key, unsigned key_length, const char * value,
                                  unsigned value_length)
 {
-    SXE * this = request->sxe;
+    const SXE * this = request->sxe;
 
     SXE_UNUSED_PARAMETER(this);
     SXE_UNUSED_PARAMETER(request);
@@ -139,7 +139,7 @@ sxe_httpd_default_header_handler(SXE_HTTPD_REQUEST * request, const char * key, 
 static void
 sxe_httpd_default_eoh_handler(SXE_HTTPD_REQUEST *request)
 {
-    SXE * this = request->sxe;
+    const SXE * this = request->sxe;
     SXE_UNUSED_PARAMETER(this);
     SXE_UNUSED_PARAMETER(request);
     SXEE7I("(request=%p)", request);
@@ -149,7 +149,7 @@ sxe_httpd_default_eoh_handler(SXE_HTTPD_REQUEST *request)
 static void
 sxe_httpd_default_body_handler(SXE_HTTPD_REQUEST *request, const char *chunk, unsigned chunk_length)
 {
-    SXE * this = request->sxe;
+    const SXE * this = request->sxe;
     SXE_UNUSED_PARAMETER(this);
     SXE_UNUSED_PARAMETER(request);
     SXE_UNUSED_PARAMETER(chunk);
@@ -161,7 +161,7 @@ sxe_httpd_default_body_handler(SXE_HTTPD_REQUEST *request, const char *chunk, un
 static void
 sxe_httpd_default_respond_handler(SXE_HTTPD_REQUEST *request) /* Coverage Exclusion - todo: win32 coverage */
 {
-    SXE * this = request->sxe; /* Coverage Exclusion - todo: win32 coverage */
+    const SXE * this = request->sxe; /* Coverage Exclusion - todo: win32 coverage */
     SXE_UNUSED_PARAMETER(this);
     SXE_UNUSED_PARAMETER(request);
     SXEE7I("(request=%p)", request);
@@ -173,7 +173,7 @@ sxe_httpd_default_respond_handler(SXE_HTTPD_REQUEST *request) /* Coverage Exclus
 static void
 sxe_httpd_default_close_handler(SXE_HTTPD_REQUEST *request) /* Coverage Exclusion - todo: win32 coverage */
 {                                                    /* Coverage Exclusion: TBD */
-    SXE * this = request->sxe;                       /* Coverage Exclusion: TBD */
+    const SXE * this = request->sxe;                 /* Coverage Exclusion: TBD */
     SXE_UNUSED_PARAMETER(this);
     SXE_UNUSED_PARAMETER(request);
     SXEE7I("(request=%p)", request);
@@ -255,7 +255,7 @@ sxe_httpd_state_to_string(unsigned state)
 static void
 sxe_httpd_clear_request(SXE_HTTPD_REQUEST *request)
 {
-    SXE *this = request->sxe;
+    const SXE *this = request->sxe;
 
     SXE_UNUSED_PARAMETER(this);
     SXEE6I("sxe_httpd_clear_request(request=%p)", request);
@@ -282,7 +282,7 @@ sxe_httpd_clear_request(SXE_HTTPD_REQUEST *request)
 void
 sxe_httpd_close(SXE_HTTPD_REQUEST * request)
 {
-    SXE *               this       = request->sxe;
+    const SXE *         this       = request->sxe;
     SXE_HTTPD_REQUEST * requests   = request->server->requests;
     unsigned            request_id = SXE_HTTPD_REQUEST_INDEX(requests, request);
     unsigned            state;
@@ -316,7 +316,7 @@ void
 sxe_httpd_response_simple(SXE_HTTPD_REQUEST * request, void (*on_complete)(struct SXE_HTTPD_REQUEST *, SXE_RETURN, void *),
                           void * user_data, int code, const char * status, const char * body, ...)
 {
-    SXE        * this = request->sxe;
+    const SXE  * this = request->sxe;
     va_list      headers;
     const char * name;
     const char * value;
@@ -350,8 +350,8 @@ static void
 sxe_httpd_reap_oldest_connection(SXE_HTTPD * self)
 {
     unsigned             oldest_id;
-    SXE_TIME             oldest_time = 0;
-    SXE_TIME             element_time;
+    kit_timestamp_t      oldest_time = 0;
+    kit_timestamp_t      element_time;
     SXE_HTTPD_CONN_STATE oldest_state;
     SXE_HTTPD_CONN_STATE element_state;
 
@@ -496,15 +496,15 @@ sxe_httpd_parse_version(const char * version_string, unsigned version_length)
 static SXE_RETURN
 sxe_httpd_parse_request_line(SXE_HTTPD_REQUEST * request)
 {
-    SXE_HTTPD  * server           = request->server;
-    SXE        * this             = request->sxe;
-    SXE_RETURN   result;
-    const char * method_string;
-    unsigned     method_length;
-    const char * url_string;
-    unsigned     url_length;
-    const char * version_string;
-    unsigned     version_length;
+    const SXE_HTTPD * server           = request->server;
+    const SXE       * this             = request->sxe;
+    SXE_RETURN        result;
+    const char      * method_string;
+    unsigned          method_length;
+    const char      * url_string;
+    unsigned          url_length;
+    const char      * version_string;
+    unsigned          version_length;
 
     SXEE6I("sxe_httpd_parse_request_line(request=%p)", request);
 
@@ -600,8 +600,8 @@ sxe_httpd_event_read(SXE * this, int additional_length)
     SXE_HTTPD         * server;
     SXE_HTTPD_REQUEST * request_pool;
     unsigned            state;
-    char              * start;
-    char              * end;
+    const char        * start;
+    const char        * end;
     unsigned            length;
     unsigned            consumed             = 0;
     unsigned            buffer_left          = 0;
@@ -657,11 +657,11 @@ sxe_httpd_event_read(SXE * this, int additional_length)
             goto SXE_EARLY_OUT;    /* Buffer is not full. Try again when there is more data */
         }
 
-        if (*--end != '\r') {
+        if (end == start || *--end != '\r') {
             goto SXE_ERROR_OUT;
         }
 
-        if ((result = sxe_httpd_parse_request_line(request)) != SXE_RETURN_OK) {
+        if (sxe_httpd_parse_request_line(request) != SXE_RETURN_OK) {
             goto SXE_ERROR_OUT;
         }
 
@@ -779,7 +779,6 @@ sxe_httpd_event_read(SXE * this, int additional_length)
         if (request->in_content_length <= request->in_content_seen) {
             SXEL7I("state REQ_BODY -> REQ_RESPONSE");
             sxe_pool_set_indexed_element_state(request_pool, request_id, state, SXE_HTTPD_CONN_REQ_RESPONSE);
-            state = SXE_HTTPD_CONN_REQ_RESPONSE;
             (*server->on_respond)(request);
         }
 
@@ -818,7 +817,7 @@ SXE_RETURN
 sxe_httpd_response_start(SXE_HTTPD_REQUEST * request, int code, const char * status)
 {
     SXE_RETURN   result = SXE_RETURN_NO_UNUSED_ELEMENTS;
-    SXE        * this = request->sxe;
+    const SXE  * this = request->sxe;
     SXE_HTTPD  * self = request->server;
     SXE_BUFFER * buffer;
     int          len;
@@ -845,7 +844,7 @@ sxe_httpd_response_header(SXE_HTTPD_REQUEST * request, const char * header, cons
 {
     SXE_RETURN   result = SXE_RETURN_NO_UNUSED_ELEMENTS;
     SXE_HTTPD  * self   = request->server;
-    SXE        * this   = request->sxe;
+    const SXE  * this   = request->sxe;
     unsigned     header_length = strlen(header);
     unsigned     value_length   = length ? length : strlen(value);
     SXE_BUFFER * buffer;
@@ -888,9 +887,9 @@ SXE_EARLY_OUT:
 SXE_RETURN
 sxe_httpd_response_content_length(SXE_HTTPD_REQUEST * request, int length)
 {
-    SXE      * this = request->sxe;
-    char       ibuf[32];
-    SXE_RETURN result;
+    const SXE * this = request->sxe;
+    char        ibuf[32];
+    SXE_RETURN  result;
 
     SXE_UNUSED_PARAMETER(this);
     SXEE7I("sxe_httpd_response_content_length(request=%p,length=%d)", request, length);
@@ -904,7 +903,7 @@ static SXE_RETURN
 sxe_httpd_response_eoh(SXE_HTTPD_REQUEST *request)
 {
     SXE_RETURN   result = SXE_RETURN_NO_UNUSED_ELEMENTS;
-    SXE        * this = request->sxe;
+    const SXE  * this = request->sxe;
     SXE_HTTPD  * self = request->server;
     SXE_BUFFER * buffer;
 
@@ -942,7 +941,7 @@ static SXE_RETURN
 sxe_httpd_copy_data_to_buffer_list(SXE_HTTPD_REQUEST * request, SXE_LIST * buffer_list, const char * chunk, unsigned length)
 {
     SXE_RETURN        result = SXE_RETURN_NO_UNUSED_ELEMENTS;
-    SXE             * this   = request->sxe;
+    const SXE       * this   = request->sxe;
     SXE_HTTPD       * self   = request->server;
     SXE_BUFFER      * buffer;
     SXE_LIST_WALKER   walker;
@@ -1013,7 +1012,7 @@ SXE_RETURN
 sxe_httpd_response_copy_body_data(SXE_HTTPD_REQUEST *request, const char *chunk, unsigned length)
 {
     SXE_RETURN   result = SXE_RETURN_NO_UNUSED_ELEMENTS;
-    SXE        * this = request->sxe;
+    const SXE  * this = request->sxe;
     SXE_HTTPD  * self = request->server;
     SXE_LIST     buffer_list;
 
@@ -1049,7 +1048,7 @@ SXE_RETURN
 sxe_httpd_response_add_body_data(SXE_HTTPD_REQUEST *request, const char *chunk, unsigned length)
 {
     SXE_RETURN   result = SXE_RETURN_NO_UNUSED_ELEMENTS;
-    SXE        * this = request->sxe;
+    const SXE  * this = request->sxe;
     SXE_HTTPD  * self = request->server;
     SXE_BUFFER * buffer;
 
@@ -1101,7 +1100,7 @@ SXE_RETURN
 sxe_httpd_response_copy_raw_data(SXE_HTTPD_REQUEST *request, const char *chunk, unsigned length)
 {
     SXE_RETURN   result = SXE_RETURN_NO_UNUSED_ELEMENTS;
-    SXE        * this = request->sxe;
+    const SXE  * this = request->sxe;
     SXE_HTTPD  * self = request->server;
     SXE_LIST     buffer_list;
     SXE_BUFFER * buffer;
@@ -1150,7 +1149,7 @@ SXE_RETURN
 sxe_httpd_response_add_body_buffer(SXE_HTTPD_REQUEST *request, SXE_BUFFER *buffer)
 {
     SXE_RETURN   result = SXE_RETURN_NO_UNUSED_ELEMENTS;
-    SXE        * this = request->sxe;
+    const SXE  * this = request->sxe;
 
     SXE_UNUSED_PARAMETER(this);
 
@@ -1189,7 +1188,7 @@ SXE_RETURN
 sxe_httpd_response_add_raw_buffer(SXE_HTTPD_REQUEST *request, SXE_BUFFER *buffer)
 {
     SXE_RETURN   result = SXE_RETURN_NO_UNUSED_ELEMENTS;
-    SXE        * this = request->sxe;
+    const SXE  * this = request->sxe;
 
     SXE_UNUSED_PARAMETER(this);
 
@@ -1525,6 +1524,13 @@ sxe_httpd_construct(SXE_HTTPD * self, unsigned connections, unsigned buffer_coun
     self->on_close     = sxe_httpd_default_close_handler;
 
     SXER6("return");
+}
+
+void
+sxe_httpd_destroy(SXE_HTTPD * self)
+{
+    sxe_pool_delete(self->buffers);
+    self->buffers = NULL;
 }
 
 /* vim: set ft=c sw=4 sts=4 ts=8 listchars=tab\:^.,trail\:@ expandtab list: */

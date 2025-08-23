@@ -23,11 +23,11 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include "mock.h"
+#include "kit-mock.h"
 #include "sxe.h"
 #include "sxe-log.h"
 #include "sxe-socket.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -127,6 +127,7 @@ main(void)
     is(sxe_connect(client, "127.0.0.1", SXE_LOCAL_PORT(server)), SXE_RETURN_OK, "SXE connecting from client");
 
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_server, 1, &ev), "test_event_connected_server", "Server connected");
+    tap_ev_free(ev);
 
     is(tap_ev_queue_length(tap_q_client),  0, "There are no pending client events at this point");
     is(tap_ev_queue_length(tap_q_server),  0, "There are no pending server events at this point");
@@ -138,7 +139,8 @@ main(void)
 
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_server, 1, &ev), "test_event_read_server",
           "First - SXE server got read event");
-    is(tap_ev_arg(ev, "length"), TEST_DATA_LENGTH, "Client got %u bytes", (unsigned)TEST_DATA_LENGTH);
+    is(tap_ev_arg(ev, "length"), TEST_DATA_LENGTH, "Server got %u bytes", (unsigned)TEST_DATA_LENGTH);
+    tap_ev_free(ev);
 
     is(tap_ev_queue_length(tap_q_client),  0, "There are no pending client events at this point");
     is(tap_ev_queue_length(tap_q_server),  0, "There are no pending server events at this point");
@@ -163,11 +165,14 @@ main(void)
     send_result     = sxe_send_buffers(client, &test_list, test_event_send_complete);
     ok(send_result == SXE_RETURN_OK || send_result == SXE_RETURN_IN_PROGRESS, "send_result either OK or IN_PROGRESS");
 
-    for (counter = 0; counter < sizeof(test_data); counter += SXE_CAST(unsigned, tap_ev_arg(ev, "length"))) {
+    counter = 0;
+    while (counter < sizeof(test_data)) {
         if (strcmp(test_tap_ev_queue_identifier_wait(tap_q_server, 1, &ev), "test_event_read_server") != 0) {
             fail("Unexpected server event %s", (const char *)tap_ev_identifier(ev));
             break;
         }
+        counter += SXE_CAST(unsigned, tap_ev_arg(ev, "length"));
+        tap_ev_free(ev);
     }
 
     is(counter,                            sizeof(test_data), "Second - Received all the data");
@@ -180,6 +185,7 @@ main(void)
         is_eq(test_tap_ev_queue_identifier_wait(tap_q_client, 1, &ev), "test_event_send_complete",
               "Second - Called back after sxe_send() completed");
         is((SXE_RETURN)tap_ev_arg(ev, "sxe_return"), SXE_RETURN_OK, "Second - sxe_send() was successful");
+        tap_ev_free(ev);
     }
 
     is(tap_ev_queue_length(tap_q_client),  0, "Second - There are no pending client events at this point");
@@ -200,6 +206,7 @@ main(void)
     sxe_write(test_server_connection, TEST_DATA_3, TEST_DATA_3_LENGTH);
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_client, 1, &ev), "test_event_read_client", "Third - client got a read event");
     is(tap_ev_arg(ev, "length"), TEST_DATA_3_LENGTH, "client read %u bytes", (unsigned)TEST_DATA_3_LENGTH);
+    tap_ev_free(ev);
     is(tap_ev_queue_length(tap_q_client),  0, "There are no pending client events at this point");
     is(tap_ev_queue_length(tap_q_server),  0, "There are no pending server events at this point");
 
@@ -208,11 +215,13 @@ main(void)
     // Note: this is really just testing that EV works...
     sxe_notify_writable(client, test_event_sxe_is_writable);
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_client, 1, &ev), "test_event_sxe_is_writable", "Fourth - Client SXE is writable");
+    tap_ev_free(ev);
     // The SXE can now read data once again...
     test_buf_length = 0;
     sxe_write(test_server_connection, TEST_DATA_3, TEST_DATA_3_LENGTH);
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_client, 1, &ev), "test_event_read_client", "Fourth - client got a read event");
     is(tap_ev_arg(ev, "length"), TEST_DATA_3_LENGTH, "client read %u bytes", (unsigned)TEST_DATA_3_LENGTH);
+    tap_ev_free(ev);
     is(tap_ev_queue_length(tap_q_client),  0, "There are no pending client events at this point");
     is(tap_ev_queue_length(tap_q_server),  0, "There are no pending server events at this point");
 

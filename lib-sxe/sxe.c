@@ -59,7 +59,7 @@
 
 #endif
 
-#include "mock.h"
+#include "kit-mock.h"
 #include "sxe.h"
 #include "sxe-log.h"
 #include "sxe-pool.h"
@@ -109,7 +109,7 @@ static unsigned         sxe_stat_total_read   = 0;
 static unsigned         sxe_has_been_inited   = 0;
 static int              sxe_listen_backlog    = SOMAXCONN;
 
-static inline bool sxe_is_free(SXE * this) {return sxe_pool_index_to_state(sxe_array, this->id) == SXE_STATE_FREE;}
+static inline bool sxe_is_free(const SXE * this) {return sxe_pool_index_to_state(sxe_array, this->id) == SXE_STATE_FREE;}
 
 /* Global so that test programs can use it.
  */
@@ -179,22 +179,6 @@ deferred_resume_setup(SXE * this)
 {
     deferred_generic_setup(this, &deferred_resume_invoke);
 }
-
-#ifndef SXE_DISABLE_OPENSSL
-static void
-deferred_ssl_restart_reading_invoke(SXE * this)
-{
-    SXEE6I("()");
-    sxe_ssl_private_restart_reading_buffer_drained(this);
-    SXER6I("return");
-}
-
-static void
-deferred_ssl_restart_reading_setup(SXE * this)
-{
-    deferred_generic_setup(this, &deferred_ssl_restart_reading_invoke);
-}
-#endif
 
 /**
  * Check the validity of a SXE
@@ -389,12 +373,6 @@ stop_reading_buffer_full(SXE * this)
 {
     SXEL6I("Buffer is full: stopping read events");
     ev_io_stop(sxe_private_main_loop, &this->io);
-
-#ifndef SXE_DISABLE_OPENSSL
-    if (this->ssl_id != SXE_POOL_NO_INDEX) {
-        sxe_ssl_private_stop_reading_buffer_full(this);
-    }
-#endif
 }
 
 static void
@@ -402,22 +380,16 @@ restart_reading_buffer_drained(SXE * this)
 {
     SXEL6I("Buffer was paused: restarting read events");
     ev_io_start(sxe_private_main_loop, &this->io);
-
-#ifndef SXE_DISABLE_OPENSSL
-    if (this->ssl_id != SXE_POOL_NO_INDEX) {
-        deferred_ssl_restart_reading_setup(this);
-    }
-#endif
 }
 
 static SXE *
-sxe_new_internal(SXE                    * this              ,
-                 struct sockaddr_in     * local_addr        ,
-                 SXE_IN_EVENT_CONNECTED   in_event_connected,
-                 SXE_IN_EVENT_READ        in_event_read     ,
-                 SXE_IN_EVENT_CLOSE       in_event_close    ,
-                 SXE_BOOL                 is_stream         ,
-                 const char             * path              )
+sxe_new_internal(const SXE                * this              ,
+                 const struct sockaddr_in * local_addr        ,
+                 SXE_IN_EVENT_CONNECTED     in_event_connected,
+                 SXE_IN_EVENT_READ          in_event_read     ,
+                 SXE_IN_EVENT_CLOSE         in_event_close    ,
+                 SXE_BOOL                   is_stream         ,
+                 const char               * path              )
 {
     unsigned id;
     SXE    * that = NULL;
@@ -453,7 +425,7 @@ SXE_EARLY_OR_ERROR_OUT:
 }
 
 static SXE *
-sxe_new(SXE                    * this              ,
+sxe_new(const SXE              * this              ,
         const char             * local_ip          ,
         unsigned short           local_port        ,
         SXE_IN_EVENT_CONNECTED   in_event_connected,
@@ -505,7 +477,7 @@ SXE_EARLY_OR_ERROR_OUT:
 #ifdef WINDOWS_NT
 #else
 SXE *
-sxe_new_pipe(SXE                    * this              ,
+sxe_new_pipe(const SXE              * this              ,
              const char             * path              , /* path @ this pointer must never change! */
              SXE_IN_EVENT_CONNECTED   in_event_connected,
              SXE_IN_EVENT_READ        in_event_read     ,
@@ -516,7 +488,7 @@ sxe_new_pipe(SXE                    * this              ,
 #endif
 
 SXE *
-sxe_new_tcp(SXE                    * this              ,
+sxe_new_tcp(const SXE              * this              ,
             const char             * local_ip          ,
             unsigned short           local_port        ,
             SXE_IN_EVENT_CONNECTED   in_event_connected,
@@ -527,7 +499,7 @@ sxe_new_tcp(SXE                    * this              ,
 }
 
 SXE *
-sxe_new_udp(SXE               * this         ,
+sxe_new_udp(const SXE         * this         ,
             const char        * local_ip     ,
             unsigned short      local_port   ,
             SXE_IN_EVENT_READ   in_event_read)
@@ -542,7 +514,7 @@ sxe_new_udp(SXE               * this         ,
 #endif
 
 static void
-sxe_set_socket_options(SXE * this, int sock)
+sxe_set_socket_options(const SXE * this, int sock)
 {
     struct linger linger_option;
     int           flags;
@@ -634,10 +606,6 @@ sxe_private_handle_read_data(SXE * this, int length, int *reads_remaining)
 
     /* for now... quick and dirty statistics */
     sxe_stat_total_read++;
-
-    //debug if ((sxe_stat_total_read % 5000) == 0) {
-    //debug     SXEL5I("sxe_stat_total_read=%u, sxe_stat_total_accept=%u", sxe_stat_total_read, sxe_stat_total_accept); /* COVERAGE EXCLUSION: Statistics */
-    //debug }
 
     if (!(this->flags & SXE_FLAG_IS_PAUSED)) {
         SXEL7I("About to pass read event up (%u new bytes in buffer)", length);
@@ -1019,13 +987,6 @@ sxe_io_cb_accept(EV_P_ ev_io * io, int revents)
         sxe_private_set_watch_events(that, sxe_io_cb_read, EV_READ, 0);
         sxe_stat_total_accept++;
 
-#ifndef SXE_DISABLE_OPENSSL
-        if (this->flags & SXE_FLAG_IS_SSL) {
-            that->flags |= SXE_FLAG_IS_SSL;
-            sxe_ssl_accept(that);
-        }
-        else
-#endif
         if (that->in_event_connected != NULL) {
             (*that->in_event_connected)(that);
         }
@@ -1074,13 +1035,6 @@ sxe_io_cb_connect(EV_P_ ev_io * io, int revents)
 
     SXEL6I("setup read event to call sxe_io_cb_read callback (socket==%d)", this->socket);
     sxe_watch_read(this);
-
-#ifndef SXE_DISABLE_OPENSSL
-    if (this->flags & SXE_FLAG_IS_SSL) {
-        sxe_ssl_connect(this);
-        goto SXE_EARLY_OUT;
-    }
-#endif
 
     SXEL6I("connection complete; notify sxe application");
 
@@ -1143,10 +1097,10 @@ SXE_EARLY_OUT:
 SXE_RETURN
 sxe_listen_plus(SXE * this, unsigned flags)
 {
-    SXE_RETURN         result        = SXE_RETURN_ERROR_INTERNAL;
-    SXE_SOCKET         socket_listen = SXE_SOCKET_INVALID;
-    struct sockaddr  * address;
-    SXE_SOCKLEN_T      address_length;
+    SXE_RETURN               result        = SXE_RETURN_ERROR_INTERNAL;
+    SXE_SOCKET               socket_listen = SXE_SOCKET_INVALID;
+    const struct sockaddr  * address;
+    SXE_SOCKLEN_T            address_length;
 #ifndef _WIN32
     struct sockaddr_un pipe_address;
 #endif
@@ -1178,14 +1132,14 @@ sxe_listen_plus(SXE * this, unsigned flags)
         strcpy(pipe_address.sun_path, this->path);
         unlink(this->path);
 
-        address        = (struct sockaddr *)&pipe_address;
-        address_length = sizeof(             pipe_address);
+        address        = (const struct sockaddr *)&pipe_address;
+        address_length = sizeof(pipe_address);
     }
     else
 #endif
     {
-        address        = (struct sockaddr *)&this->local_addr ;
-        address_length = sizeof(             this->local_addr);
+        address        = (const struct sockaddr *)&this->local_addr ;
+        address_length = sizeof(this->local_addr);
     }
 
     sxe_set_socket_options(this, socket_listen);
@@ -1293,10 +1247,10 @@ sxe_construct_address(struct sockaddr_in * address_out, const char * ip, unsigne
 SXE_RETURN
 sxe_connect(SXE * this, const char * peer_ip, unsigned short peer_port)
 {
-    SXE_RETURN         result = SXE_RETURN_ERROR_INTERNAL;
-    SXE_SOCKET         that_socket;
-    struct sockaddr  * peer_address;
-    SXE_SOCKLEN_T      peer_address_length;
+    SXE_RETURN               result = SXE_RETURN_ERROR_INTERNAL;
+    SXE_SOCKET               that_socket;
+    const struct sockaddr  * peer_address;
+    SXE_SOCKLEN_T            peer_address_length;
 #ifndef _WIN32
     struct sockaddr_un pipe_address;
 #endif
@@ -1326,7 +1280,7 @@ sxe_connect(SXE * this, const char * peer_ip, unsigned short peer_port)
         pipe_address.sun_family = AF_UNIX;
         strcpy(pipe_address.sun_path, this->path);
 
-        peer_address        = (struct sockaddr *)&pipe_address;
+        peer_address        = (const struct sockaddr *)&pipe_address;
         peer_address_length = SUN_LEN(&pipe_address);
     }
     else
@@ -1371,8 +1325,8 @@ sxe_connect(SXE * this, const char * peer_ip, unsigned short peer_port)
         }
 
         sxe_construct_address(&this->peer_addr, peer_ip, peer_port);
-        peer_address        = (struct sockaddr *)&this->peer_addr ;
-        peer_address_length = sizeof(             this->peer_addr);
+        peer_address        = (const struct sockaddr *)&this->peer_addr ;
+        peer_address_length = sizeof(this->peer_addr);
     }
 
     sxe_set_socket_options(this, that_socket);
@@ -1427,7 +1381,7 @@ SXE_EARLY_OR_ERROR_OUT:
 #ifdef WINDOWS_NT
 #else
 SXE_RETURN
-sxe_write_pipe(SXE * this, const void * data, unsigned size, int fd_to_send)
+sxe_write_pipe(const SXE * this, const void * data, unsigned size, int fd_to_send)
 {
     SXE_RETURN               result = SXE_RETURN_ERROR_INTERNAL;
     SXE_CONTROL_MESSAGE_FD   control_message_buf;
@@ -1484,7 +1438,7 @@ SXE_EARLY_OR_ERROR_OUT:
 #endif
 
 SXE_RETURN
-sxe_write_to(SXE * this, const void * data, unsigned size, const struct sockaddr_in * dest_addr)
+sxe_write_to(const SXE * this, const void * data, unsigned size, const struct sockaddr_in * dest_addr)
 {
     SXE_RETURN result = SXE_RETURN_ERROR_INTERNAL;
     int        ret;
@@ -1648,18 +1602,8 @@ sxe_send_buffers(SXE * this, SXE_LIST * buffers, SXE_OUT_EVENT_WRITTEN on_comple
     sxe_list_walker_step(&this->send_list_walk); /* advance to the first entry */
     this->out_event_written = on_complete;
 
-#ifndef SXE_DISABLE_OPENSSL
-    if (this->ssl_id != SXE_POOL_NO_INDEX) {
-        result = sxe_ssl_send_buffers(this);
-        goto SXE_EARLY_OUT;
-    }
-#endif
-
     result = sxe_send_buffers_again(this);
 
-#ifndef SXE_DISABLE_OPENSSL
-SXE_EARLY_OUT:
-#endif
     SXER6I("return %s", sxe_return_to_string(result));
     return result;
 }
@@ -1843,7 +1787,7 @@ sxe_watch_write(SXE * this)                                                     
 /* TODO: Make useful or delete
  */
 void
-sxe_dump(SXE * this)
+sxe_dump(const SXE * this)
 {
     unsigned i;
 
@@ -1894,14 +1838,6 @@ sxe_close(SXE * this)
         state_str = sxe_state_to_string(state);                                    /* coverage exclusion: can't get here */
         SXEA1I(0, "Internal error: unexpected SXE state %s", state_str ?: "NULL"); /* coverage exclusion: can't get here */
     }
-
-#ifndef SXE_DISABLE_OPENSSL
-    /* If we have an open SSL socket, close that first. */
-    if (this->ssl_id != SXE_POOL_NO_INDEX) {
-        result = sxe_ssl_close(this);
-        goto SXE_EARLY_OUT;
-    }
-#endif
 
     /* Close socket if open.
      */
@@ -1955,7 +1891,7 @@ sxe_socketpair_connected_cb(EV_P_ struct ev_async *w, int revents)
 }
 
 SXE *
-sxe_new_socketpair(SXE                    * this              ,
+sxe_new_socketpair(const SXE              * this              ,
                    int                    * out_pairedsocket  ,
                    SXE_IN_EVENT_CONNECTED   in_event_connected,
                    SXE_IN_EVENT_READ        in_event_read     ,

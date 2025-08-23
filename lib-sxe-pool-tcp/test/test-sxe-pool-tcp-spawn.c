@@ -20,13 +20,15 @@
  */
 
 #include <string.h>
-#include "mock.h"
-#include "sxe-alloc.h"
+#include <tap.h>
+
+#include "kit-mock.h"
+#include "kit-alloc.h"
 #include "sxe-pool-tcp.h"
 #include "sxe-spawn.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
-#include "tap.h"
 
 #ifdef WINDOWS_NT
 #else
@@ -53,7 +55,7 @@ test_event_log_line(SXE_LOG_LEVEL level, const char * line)
     /* Catch "TCP pool %s: Connection %u has failed %u times: giving up" messages in the log and send them to the test program.
      */
     if ((sxe_strnstr(&line[38], "TCP pool", length) != NULL) && (sxe_strnstr(&line[38], "times: giving up", length) != NULL)) {
-        tap_ev_push(__func__, 1, "line", strdup(&line[39]));    // CONVENTION EXCLUSION: OK to use strdup in a test
+        tap_ev_push(__func__, 1, "line", test_leak(strdup(&line[39])));    // CONVENTION EXCLUSION: OK to use strdup in a test
         return;
     }
 
@@ -94,7 +96,7 @@ test_event_read(SXE * this, int length)
 {
     SXEE6I("test_event_read(length=%d)", length);
     SXEA1(length != 0, "Read event has length == 0");
-    tap_ev_push(__func__, 3, "this", this, "length", length, "buf", tap_dup(SXE_BUF(this), length));
+    tap_ev_push(__func__, 3, "this", this, "length", length, "buf", test_leak(tap_dup(SXE_BUF(this), length)));
     SXE_BUF_CLEAR(this);
     SXER6I("return");
 }
@@ -131,7 +133,7 @@ test_case_no_initialization(void)
 
     pool = sxe_pool_tcp_new_spawn(TEST_POOL_SIZE, "echopool", "perl", TEST_COMMAND, NULL, test_event_ready_to_write, NULL,
                                   test_event_read, NULL, NO_TIMEOUT, RESPONSE_SECONDS, test_pool_event_timeout, caller_info);
-    ok(pool != NULL,                                                                     "echopool was initialized");
+    ok(pool != NULL,                                                                             "echopool was initialized");
     test_process_all_libev_events();
 
     /* Simulate normal operation.
@@ -139,30 +141,37 @@ test_case_no_initialization(void)
     write_data = "Bananas\n";
     sxe_pool_tcp_queue_ready_to_write_event(pool);
     sxe_pool_tcp_queue_ready_to_write_event(pool);
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)),     "test_event_ready_to_write", "Got 1st event: ready to write");
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)),     "test_event_ready_to_write", "Got 1st event: ready to write");
+    tap_ev_free(event);
 
     /* The next two events can come in any order; this race condition seems unpreventable
      */
     event = test_tap_ev_shift_wait(5);
 
-    if (strcmp(tap_ev_identifier(event),                    "test_event_ready_to_write") == 0) {
-        pass(                                                                            "Got 2nd event: ready to write");
-        is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_read",           "Got 3rd event: read");
+    if (strcmp(tap_ev_identifier(event), "test_event_ready_to_write") == 0) {
+        pass(                                                                                    "Got 2nd event: ready to write");
+        tap_ev_free(event);
+        is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_read",           "Got 3rd event: read");
     }
     else {
-        is_eq(tap_ev_identifier(event),                     "test_event_read",           "Got 2nd event: read");
-        is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_ready_to_write", "Got 3rd event: ready to write");
+        is_eq(tap_ev_identifier(event),                             "test_event_read",           "Got 2nd event: read");
+        tap_ev_free(event);
+        is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_ready_to_write", "Got 3rd event: ready to write");
     }
+    tap_ev_free(event);
 
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)),     "test_event_read",           "Got 4th event: read");
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_read",               "Got 4th event: read");
+    tap_ev_free(event);
 
     /* Simulate a hang.
      */
     write_data = "sleep 10\n";
     sxe_pool_tcp_queue_ready_to_write_event(pool);
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)),     "test_event_ready_to_write", "Got 5th event: ready to write");
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)),     "test_event_ready_to_write", "Got 5th event: ready to write");
+    tap_ev_free(event);
     sxe_pool_tcp_queue_ready_to_write_event(pool);
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)),     "test_event_ready_to_write", "Got 6th event: ready to write");
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)),     "test_event_ready_to_write", "Got 6th event: ready to write");
+    tap_ev_free(event);
     sxe_pool_tcp_queue_ready_to_write_event(pool);
     sxe_pool_tcp_unqueue_ready_to_write_event(pool);
 
@@ -173,8 +182,10 @@ test_case_no_initialization(void)
     MOCK_SET_HOOK(gettimeofday, test_mock_gettimeofday);
     sxe_pool_check_timeouts();
     MOCK_SET_HOOK(gettimeofday, gettimeofday);
-    is_eq(tap_ev_identifier(tap_ev_shift()),                "test_pool_event_timeout",        "Got 7th event: timeout");
-    is_eq(tap_ev_identifier(tap_ev_shift()),                "test_pool_event_timeout",        "Got 8th event: timeout");
+    is_eq(tap_ev_identifier(event = tap_ev_shift()),                "test_pool_event_timeout",        "Got 7th event: timeout");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = tap_ev_shift()),                "test_pool_event_timeout",        "Got 8th event: timeout");
+    tap_ev_free(event);
     is(tap_ev_length(),                                     0,                           "No more events");
 
     sxe_pool_tcp_delete(NULL, pool);
@@ -184,6 +195,7 @@ static void
 test_case_initialization_hangs(void)
 {
     SXE_POOL_TCP * pool;
+    tap_ev         event;
 
     pool = sxe_pool_tcp_new_spawn(TEST_POOL_SIZE, "deadpool", "perl", TEST_COMMAND, NULL, test_event_ready_to_write,
                                   test_event_connected, test_event_read, NULL, INITIALIZATION_SECONDS,
@@ -195,17 +207,21 @@ test_case_initialization_hangs(void)
      */
     sxe_pool_tcp_queue_ready_to_write_event(pool);    /* Should not be called back */
     sxe_pool_tcp_queue_ready_to_write_event(pool);    /* Should not be called back */
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_connected", "1st program connected");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_connected", "2nd program connected");
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_connected", "1st program connected");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_connected", "2nd program connected");
+    tap_ev_free(event);
 
     SXEA1(gettimeofday(&current_timeval, NULL) == 0, "Error %s calling gettimeofday()", strerror(errno));
     current_timeval.tv_sec += INITIALIZATION_SECONDS + 2;
     MOCK_SET_HOOK(gettimeofday, test_mock_gettimeofday);
     sxe_pool_check_timeouts();
     MOCK_SET_HOOK(gettimeofday, gettimeofday);
-    is_eq(tap_ev_identifier(tap_ev_shift()),             "test_pool_event_timeout",  "1st initialization timeout");
-    is_eq(tap_ev_identifier(tap_ev_shift()),             "test_pool_event_timeout",  "2nd initialization timeout");
-    is(tap_ev_length(),                                  0,                     "No events other than initialization timeout");
+    is_eq(tap_ev_identifier(event = tap_ev_shift()), "test_pool_event_timeout",         "1st initialization timeout");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = tap_ev_shift()), "test_pool_event_timeout",         "2nd initialization timeout");
+    tap_ev_free(event);
+    is(tap_ev_length(),                              0,                                 "No events other than initialization timeout");
     sxe_pool_tcp_delete(NULL, pool);    /* Prevent further events on this pool */
 }
 
@@ -230,6 +246,7 @@ test_case_initialization_succeeds(void)
     this  = SXE_CAST_NOCONST(SXE *, tap_ev_arg(event, "this"));
     is_eq(tap_ev_identifier(event), "test_event_read",                               "1st program sent data");
     is_strncmp(tap_ev_arg(event, "buf"), "\n", tap_ev_arg(event, "length"),          "1st program sent a newline");
+    tap_ev_free(event);
     event = test_tap_ev_shift_wait(5);
     is_eq(tap_ev_identifier(event), "test_event_read",                               "2nd program sent data");
     is_strncmp(tap_ev_arg(event, "buf"), "\n", tap_ev_arg(event, "length"),          "2nd program sent a newline");
@@ -239,8 +256,11 @@ test_case_initialization_succeeds(void)
     sxe_pool_tcp_initialized(this);
     this  = SXE_CAST_NOCONST(SXE *, tap_ev_arg(event, "this"));
     sxe_pool_tcp_initialized(this);
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_ready_to_write", "1st program is ready to write to");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_read",           "1st program replied with echo");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_ready_to_write", "1st program is ready to write to");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_read",           "1st program replied with echo");
+    tap_ev_free(event);
 
     /* Now simulate the initialization time passing and make sure that we don't get any timeouts.
      */
@@ -258,6 +278,7 @@ static void
 test_case_retries(void)
 {
     SXE_POOL_TCP * pool;
+    tap_ev         event;
     unsigned       i;
 
     pool = sxe_pool_tcp_new_spawn(TEST_POOL_SIZE, "retrypool", "sh", "-c", "perl -e 'sleep 0.1; exit 1;'",
@@ -270,10 +291,12 @@ test_case_retries(void)
 
     /* Within 0.1 seconds, the spawned processes will exit
      */
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_ready_to_write", "Received ready_to_write works while we have apparently viable connections");
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_ready_to_write", "Received ready_to_write works while we have apparently viable connections");
+    tap_ev_free(event);
 
     for (i = 1; i <= 6; i++) {
-        is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_close",      "Close %u", i);
+        is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_close",      "Close %u", i);
+        tap_ev_free(event);
     }
 
     /* Confirm that no further close events occur
@@ -301,29 +324,40 @@ test_case_single_command_bounces(void)
     pool = sxe_pool_tcp_new_spawn(TEST_POOL_SIZE, "bouncepool", "perl", TEST_COMMAND, "-L", test_event_ready_to_write,
                                   NULL, test_event_read, test_event_close, NO_TIMEOUT, NO_TIMEOUT, test_pool_event_timeout, NULL);
     ok(pool != NULL,                                                                 "bouncepool was initialized");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_close",          "Bouncing Betty closed once");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_close",          "Bouncing Betty closed twice");
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_close",          "Bouncing Betty closed once");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_close",          "Bouncing Betty closed twice");
+    tap_ev_free(event);
     event = test_tap_ev_shift_wait(5);
     is_eq(tap_ev_identifier(event),                     "test_event_log_line",       "Log line from TCP pool %s",
           (const char *)tap_ev_arg(event, "line"));
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_close",          "Bouncing Betty closed three times");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_close",  "Bouncing Betty closed three times");
+    tap_ev_free(event);
     is(test_tap_ev_length_nowait(),                     0,                           "No more events");
 
     /* Make sure we can still use the other process.
      */
     sxe_pool_tcp_queue_ready_to_write_event(pool);
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_ready_to_write", "Got ready to write event and wrote 'echo'");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_read",           "Got reply to echo");
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_ready_to_write", "Got ready to write event and wrote 'echo'");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_read",           "Got reply to echo");
+    tap_ev_free(event);
 
     /* Send the abort command to cover exiting via a signal
      */
     write_data = "abort\n";
     sxe_pool_tcp_queue_ready_to_write_event(pool);
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_ready_to_write", "Got ready to write event and wrote 'abort'");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_close",          "Got 1st close event");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_close",          "Got 2nd close event");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_log_line",       "Log line from TCP pool");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_close",          "Got 3rd close event");
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_ready_to_write", "Got ready to write event and wrote 'abort'");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_close",          "Got 1st close event");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_close",          "Got 2nd close event");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_log_line",       "Log line from TCP pool");
+    tap_ev_free(event);
+    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(5)), "test_event_close",          "Got 3rd close event");
+    tap_ev_free(event);
 
     sxe_pool_tcp_delete(NULL, pool);
 }
@@ -409,8 +443,8 @@ main(void)
 #else
 
     plan_tests(50);
-    uint64_t start_allocations = sxe_allocations;
-    sxe_alloc_diagnostics      = true;
+    uint64_t start_allocations = kit_memory_allocations();
+    KIT_ALLOC_SET_LOG(1);
 
     sxe_pool_tcp_register(3 * TEST_POOL_SIZE);
     SXEA1(sxe_init()       == SXE_RETURN_OK, "failed to initialize sxe");
@@ -424,8 +458,9 @@ main(void)
     test_case_single_command_bounces();
     test_case_out_of_sxes();
 
+    test_plug();
     sxe_fini();
-    is(sxe_allocations, start_allocations, "No memory was leaked");
+    is(kit_memory_allocations(), start_allocations, "No memory was leaked");
 #endif
     return exit_status();
 }

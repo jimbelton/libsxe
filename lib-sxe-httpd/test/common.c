@@ -1,6 +1,7 @@
 #include "tap.h"
 #include "sxe-httpd.h"
 #include "sxe-test.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
 
 #include "common.h"
@@ -22,7 +23,7 @@ client_read(SXE * this, int length)
 {
     SXE_UNUSED_PARAMETER(length);
     SXEE6I("%s(length=%u)", __func__, length);
-    tap_ev_queue_push(q_client, __func__, 3, "this", this, "buf", tap_dup(SXE_BUF(this), SXE_BUF_USED(this)),
+    tap_ev_queue_push(q_client, __func__, 3, "this", this, "buf", test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))),
                       "used", SXE_BUF_USED(this));
     sxe_buf_clear(this);
     SXER6I("return");
@@ -60,8 +61,8 @@ h_request(struct SXE_HTTPD_REQUEST *request, const char *method, unsigned mlen, 
     SXE * this = sxe_httpd_request_get_sxe(request);
     SXE_UNUSED_PARAMETER(this);
     SXEE6I("%s(method=[%.*s],url=[%.*s],version=[%.*s])", __func__, mlen, method, ulen, url, vlen, version);
-    tap_ev_queue_push(q_httpd, __func__, 5, "request", request, "url", tap_dup(url, ulen), "method", tap_dup(method, mlen),
-                      "version", tap_dup(version, vlen), "this", this);
+    tap_ev_queue_push(q_httpd, __func__, 5, "request", request, "url", test_leak(tap_dup(url, ulen)), "method", test_leak(tap_dup(method, mlen)),
+                      "version", test_leak(tap_dup(version, vlen)), "this", this);
     SXER6I("return");
 }
 
@@ -71,7 +72,7 @@ h_header(struct SXE_HTTPD_REQUEST *request, const char *key, unsigned klen, cons
     SXE * this = sxe_httpd_request_get_sxe(request);
     SXE_UNUSED_PARAMETER(this);
     SXEE6I("%s(key=[%.*s],value=[%.*s])", __func__, klen, key, vlen, val);
-    tap_ev_queue_push(q_httpd, __func__, 3, "request", request, "key", tap_dup(key, klen), "value", tap_dup(val, vlen));
+    tap_ev_queue_push(q_httpd, __func__, 3, "request", request, "key", test_leak(tap_dup(key, klen)), "value", test_leak(tap_dup(val, vlen)));
     SXER6I("return");
 }
 
@@ -91,7 +92,7 @@ h_body(struct SXE_HTTPD_REQUEST *request, const char *buf, unsigned used)
     SXE * this = sxe_httpd_request_get_sxe(request);
     SXE_UNUSED_PARAMETER(this);
     SXEE6I("%s(buf=%p,used=%u) // '%.*s'", __func__, buf, used, used, buf);
-    tap_ev_queue_push(q_httpd, __func__, 3, "request", request, "buf", tap_dup(buf, used), "used", used);
+    tap_ev_queue_push(q_httpd, __func__, 3, "request", request, "buf", test_leak(tap_dup(buf, used)), "used", used);
     SXER6I("return");
 }
 

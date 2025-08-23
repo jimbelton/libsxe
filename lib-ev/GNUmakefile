@@ -50,7 +50,7 @@ CFLAGS += -DEV_USE_EVENTFD=0
 CFLAGS += -DEV_USE_SIGNALFD=0
 endif
 
-release debug coverage:		$(DST.dir)/ev.h
+release checked debug coverage:		$(DST.dir)/ev.h
 
 $(info make[$(MAKELEVEL)]: todo:     use Perl EV module test suite to test our freshly built libev)
 
@@ -83,10 +83,6 @@ endif
 	$(MAKE_RUN) $(COPY) $^ $@
 
 $(THIRD_PARTY_DST.dir)/$(THIRD_PARTY.dir)/.libs/libev$(EXT.lib):   $(THIRD_PARTY_DST.dir)/$(THIRD_PARTY.dir)/Makefile
-	@$(MAKE_PERL_ECHO) "make[$(MAKELEVEL)]: copying:  misc sxe header files into third party build folder"
-	$(MAKE_RUN) $(COPY) ../lib-sxe-log/sxe-log.h                  $(THIRD_PARTY_DST.dir)/$(THIRD_PARTY.dir)
-	$(MAKE_RUN) $(COPY) ../lib-sxe-log/sxe-log-legacy.h           $(THIRD_PARTY_DST.dir)/$(THIRD_PARTY.dir)
-	$(MAKE_RUN) $(COPY) ../lib-sxe-log/$(DST.dir)/sxe-*-proto.h   $(THIRD_PARTY_DST.dir)/$(THIRD_PARTY.dir)
 	@$(MAKE_PERL_ECHO) "make[$(MAKELEVEL)]: building: $@"
 	$(MAKE_RUN) $(MAKE) -C $(THIRD_PARTY_DST.dir)/$(THIRD_PARTY.dir)
 
@@ -97,10 +93,10 @@ SUBMAKE_CFLAGS = ${CFLAGS_OPT_ON}
 endif
 
 ifeq ($(OS_bits),32)
-LIBEV_CONFIGURE_PREFIX  = env CFLAGS="-m32 ${SUBMAKE_CFLAGS}" LDFLAGS=-m32
+LIBEV_CONFIGURE_PREFIX  = env CFLAGS="-I/usr/include/kit -m32 ${SUBMAKE_CFLAGS}" LDFLAGS=-m32
 LIBEV_CONFIGURE_POSTFIX = --build=i686-unknown-linux-gnu --disable-ld64
 else
-LIBEV_CONFIGURE_PREFIX  = env CFLAGS="${SUBMAKE_CFLAGS}"
+LIBEV_CONFIGURE_PREFIX  = env CFLAGS="-I/usr/include/kit ${SUBMAKE_CFLAGS}"
 LIBEV_CONFIGURE_POSTFIX =
 endif
 

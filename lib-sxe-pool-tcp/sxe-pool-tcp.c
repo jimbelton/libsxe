@@ -26,8 +26,8 @@
 #include <sys/wait.h>
 
 #include "ev.h"
+#include "kit-alloc.h"
 #include "sxe.h"
-#include "sxe-alloc.h"
 #include "sxe-log.h"
 #include "sxe-pool.h"
 #include "sxe-pool-tcp.h"
@@ -61,7 +61,7 @@ static void sxe_pool_tcp_event_read(     SXE * this, int length);   /* prototype
 static void sxe_pool_tcp_event_close(    SXE * this);               /* prototyped because of dependency within connect_ramp() */
 
 static void
-connect_ramp(SXE * this, SXE_POOL_TCP * pool)
+connect_ramp(const SXE * this, SXE_POOL_TCP * pool)
 {
     int                 i;
     unsigned            item;
@@ -146,7 +146,7 @@ SXE_EARLY_OR_ERROR_OUT:
 }
 
 static void
-sxe_pool_tcp_restart(SXE * this, SXE_POOL_TCP * pool)
+sxe_pool_tcp_restart(const SXE * this, SXE_POOL_TCP * pool)
 {
     SXEE6I("sxe_pool_tcp_restart(pool=%s)", SXE_POOL_TCP_GET_NAME(pool));
     SXE_POOL_TCP_ASSERT_CONSISTENT(pool);
@@ -166,7 +166,7 @@ sxe_pool_tcp_restart(SXE * this, SXE_POOL_TCP * pool)
 }
 
 void
-sxe_pool_tcp_initialized(SXE * this)
+sxe_pool_tcp_initialized(const SXE * this)
 {
     SXE_POOL_TCP_NODE * node;
     SXE_POOL_TCP      * pool;
@@ -211,10 +211,10 @@ sxe_pool_tcp_event_connected(SXE * this)
                 pid_previous, strerror(errno));
 
         if (pid_returned == 0) {
-            SXEL2I("TCP pool %s: Node %u previous process %d did not exit: killing it",    /* COVERAGE EXCLUSION: TBD */
+            SXEL2I("TCP pool %s: Node %u previous process %d did not exit: killing it",    /* Coverage Exclusion: Todo: sometimes not covered */
                     SXE_POOL_TCP_GET_NAME(pool), item, pid_previous);
-            sxe_spawn_kill(&node->previous_spawn, SIGKILL);                                /* COVERAGE EXCLUSION: TBD */
-            node->failure_count++;                                                         /* COVERAGE EXCLUSION: TBD */
+            sxe_spawn_kill(&node->previous_spawn, SIGKILL);
+            node->failure_count++;                                                         /* Coverage Exclusion: Todo: sometimes not covered */
         }
         else if (WIFEXITED(status)) {
             if (WEXITSTATUS(status) == 0) {
@@ -434,6 +434,13 @@ sxe_pool_tcp_register(unsigned concurrency)
     SXER6("return");
 }
 
+static inline kit_timestamp_t
+kit_timestamp_from_double_seconds(double seconds)
+{
+    return ((kit_timestamp_t)seconds << KIT_TIMESTAMP_BITS_IN_FRACTION)
+         + (kit_timestamp_t)(((seconds - (double)(uint64_t)seconds)) * KIT_TIMESTAMP_1_SEC);
+}
+
 static SXE_POOL_TCP *
 sxe_pool_tcp_new_internal(unsigned int           concurrency           ,
                           const char           * pool_name             ,
@@ -446,19 +453,22 @@ sxe_pool_tcp_new_internal(unsigned int           concurrency           ,
                           SXE_POOL_TCP_EVENT     event_timeout         ,
                           void                 * caller_info           )
 {
-    SXE_POOL_TCP * pool_tcp;
-    double         state_timeouts[] = {0.0, 0.0, initialization_timeout, 0.0, response_timeout};
-    void *         nodes;
-    unsigned       i;
+    SXE_POOL_TCP *  pool_tcp;
+    kit_timestamp_t state_timeouts[] = {0, 0, 0, 0, 0};
+    void *          nodes;
+    unsigned        i;
 
     SXEE6("(concurrency=%d, pool_name=%s, event_ready_to_write=%p, event_connected=%p, event_read=%p, event_close=%p)",
             concurrency,    pool_name,    event_ready_to_write,    event_connected,    event_read,    event_close);
     SXEL6(": initialization_timeout=%.2f, response_timeout=%.2f, event_timeout=%p, caller_info=%p",
              initialization_timeout,      response_timeout,      event_timeout,    caller_info);
 
+    state_timeouts[2] = kit_timestamp_from_double_seconds(initialization_timeout);
+    state_timeouts[4] = kit_timestamp_from_double_seconds(response_timeout);
+
     SXEA1((sizeof(state_timeouts) / sizeof(*state_timeouts)) == SXE_POOL_TCP_STATE_NUMBER_OF_STATES, "Internal: number of states and state timeouts do not match (should never happen)");
     SXEA1(event_read           != NULL, "event_read must not be NULL");
-    pool_tcp = sxe_malloc(sizeof(SXE_POOL_TCP));
+    pool_tcp = kit_malloc(sizeof(SXE_POOL_TCP));
     SXEA1(pool_tcp != NULL, "Unable to allocate TCP pool '%s'", pool_name);
 
     nodes = sxe_pool_new_with_timeouts(pool_name, concurrency, sizeof(SXE_POOL_TCP_NODE), SXE_POOL_TCP_STATE_NUMBER_OF_STATES,
@@ -558,7 +568,7 @@ sxe_pool_tcp_new_spawn(unsigned               concurrency           ,
 }
 
 void
-sxe_pool_tcp_delete(SXE * this, SXE_POOL_TCP * pool)
+sxe_pool_tcp_delete(const SXE * this, SXE_POOL_TCP * pool)
 {
     enum SXE_POOL_TCP_STATE state;
     unsigned                item;
@@ -575,7 +585,7 @@ sxe_pool_tcp_delete(SXE * this, SXE_POOL_TCP * pool)
     }
 
     sxe_pool_delete(pool->nodes);
-    sxe_free(pool);
+    kit_free(pool);
     SXER6I("return");
 }
 

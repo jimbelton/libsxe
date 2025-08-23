@@ -20,6 +20,7 @@
  */
 
 #include <limits.h>
+#include <sys/time.h>
 
 #include "ev.h"
 #include "sxe-pool.h"
@@ -119,7 +120,7 @@ sxe_sync_ev_new(void * user_data)
 void
 sxe_sync_ev_post(void * sync_point)
 {
-    SXE_SYNC_EV * sync_ev = (SXE_SYNC_EV *)sync_point;
+    const SXE_SYNC_EV * sync_ev = (SXE_SYNC_EV *)sync_point;
 
     SXEE6("sxe_sync_ev_post(sync_point=%p)", sync_point);
     SXEA1(sendto(sync_ev->sock, (MOCK_SOCKET_VOID *)&sync_point, sizeof(sync_point), 0, (struct sockaddr *)&sxe_sync_ev_addr,

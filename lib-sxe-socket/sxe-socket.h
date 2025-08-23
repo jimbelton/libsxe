@@ -33,8 +33,7 @@
 #include <netinet/in.h>
 #endif
 
-
-#include "mock.h"
+#include "kit-mock.h"
 #include "sxe-log.h"
 #include "sxe-socket-proto.h"
 
@@ -51,12 +50,12 @@
 /* Use common definitions provided by mock/port layers where possible
  */
 #define SXE_STDCALL                   MOCK_STDCALL
-#define SXE_SOCKET                    MOCK_SOCKET
+typedef MOCK_SOCKET SXE_SOCKET;
 #define SXE_SOCKET_RESTRICT           __restrict
-#define SXE_SOCKET_VOID               MOCK_SOCKET_VOID
-#define SXE_SOCKET_SSIZE              MOCK_SOCKET_SSIZE_T
-#define SXE_SOCKET_USIZE              MOCK_SIZE_T
-#define SXE_SOCKLEN_T                 MOCK_SOCKLEN_T
+typedef MOCK_SOCKET_VOID SXE_SOCKET_VOID;
+typedef MOCK_SOCKET_SSIZE_T SXE_SOCKET_SSIZE;
+typedef MOCK_SIZE_T SXE_SOCKET_USIZE;
+typedef MOCK_SOCKLEN_T SXE_SOCKLEN_T;
 
 /* Additional OS specific definitions required by the sxe-socket code and by its users
  */

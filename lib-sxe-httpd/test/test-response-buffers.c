@@ -55,8 +55,10 @@ main(void)
 
     is_eq(test_tap_ev_queue_identifier_wait(q_client, TEST_WAIT, &ev), "client_connect", "Client connected to HTTPD");
     TEST_SXE_SEND_LITERAL(c, "GET /file HTTP/1.1\r\n\r\n", client_sent, q_client, TEST_WAIT, &ev);
+    tap_ev_free(ev);
     is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &ev), "h_respond",       "HTTPD ready to respond");
     request = SXE_CAST_NOCONST(SXE_HTTPD_REQUEST *, tap_ev_arg(ev, "request"));
+    tap_ev_free(ev);
 
     {
         char       readbuf[65536];
@@ -127,6 +129,7 @@ main(void)
         sxe_httpd_response_add_raw_buffer(request, &buffer2);
         sxe_httpd_response_end(request, h_sent, NULL);
         is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &ev), "h_sent", "HTTPD finished request");
+        tap_ev_free(ev);
 
         SXEL4("Expecting to read %u bytes", expected_length);
         test_ev_queue_wait_read(q_client, TEST_WAIT, &ev, c, "client_read", readbuf, expected_length, "client");
@@ -135,6 +138,7 @@ main(void)
 
     TEST_SXE_SEND_LITERAL(c, "GET /file HTTP/1.1\r\n\r\n", client_sent, q_client, TEST_WAIT, &ev);
     is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &ev), "h_respond",  "HTTPD ready to respond");
+    tap_ev_free(ev);
 
     {
         char       readbuf[65536];
@@ -194,6 +198,7 @@ main(void)
         sxe_httpd_response_header(request, X_NAM "5", X_V77, 0);
         sxe_httpd_response_send(request, h_sent, NULL);
         is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &ev), "h_sent", "HTTPD finished request");
+        tap_ev_free(ev);
 
         /* end of first buffer */
         sxe_httpd_response_header(request, X_NAM "6", X_V77, 0);
@@ -205,26 +210,32 @@ main(void)
         sxe_httpd_response_header(request, X_NAM "C", X_V49, 0);
         sxe_httpd_response_send(request, h_sent, NULL);
         is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &ev), "h_sent", "HTTPD finished request");
+        tap_ev_free(ev);
 
         sxe_httpd_response_copy_body_data(request, "Hello, world", 0);
         sxe_httpd_response_send(request, h_sent, NULL);
         is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &ev), "h_sent", "HTTPD finished request");
+        tap_ev_free(ev);
 
         sxe_httpd_response_add_body_buffer(request, &buffer);
         sxe_httpd_response_send(request, h_sent, NULL);
         is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &ev), "h_sent", "HTTPD finished request");
+        tap_ev_free(ev);
 
         sxe_httpd_response_add_raw_buffer(request, &buffer2);
         sxe_httpd_response_send(request, h_sent, NULL);
         is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &ev), "h_sent", "HTTPD finished request");
+        tap_ev_free(ev);
 
         sxe_httpd_response_end(request, h_sent, NULL);
         is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &ev), "h_sent", "HTTPD finished request");
+        tap_ev_free(ev);
 
         SXEL4("Expecting to read %u bytes", expected_length);
         test_ev_queue_wait_read(q_client, TEST_WAIT, &ev, c, "client_read", readbuf, expected_length, "client");
         /* TODO: actually test that we got the correct contents of buf */
     }
+    sxe_httpd_destroy(&httpd);
 
     return exit_status();
 }

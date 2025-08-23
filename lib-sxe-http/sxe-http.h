@@ -26,8 +26,8 @@
 #include <string.h>
 #include <sys/types.h>
 
+#include "kit-timestamp.h"
 #include "sxe-log.h"
-#include "sxe-time.h"
 #include "sxe-util.h"
 
 #define SXE_HTTP_VERB_LENGTH_MAXIMUM 8
@@ -80,60 +80,60 @@ typedef struct SXE_HTTP_MESSAGE {
 } SXE_HTTP_MESSAGE;
 
 typedef struct SXE_HTTP_NONCE {
-    SXE_TIME time;
-    uint64_t sequence_number;
+    kit_timestamp_t time;
+    uint64_t        sequence_number;
 } SXE_HTTP_NONCE;
 
 static inline const char *
-sxe_http_message_get_line_element(SXE_HTTP_MESSAGE * message)
+sxe_http_message_get_line_element(const SXE_HTTP_MESSAGE * message)
 {
     SXEA1(message->element_length > 0, "%s: called when no line element parsed", __func__);
     return &message->buffer[message->consumed];
 }
 
 static inline unsigned
-sxe_http_message_get_line_element_length(SXE_HTTP_MESSAGE * message)
+sxe_http_message_get_line_element_length(const SXE_HTTP_MESSAGE * message)
 {
     return message->element_length;
 }
 
 static inline unsigned
-sxe_http_message_get_request_line_length(SXE_HTTP_MESSAGE * message)
+sxe_http_message_get_request_line_length(const SXE_HTTP_MESSAGE * message)
 {
     return message->element_length + message->consumed;
 }
 
 static inline const char *
-sxe_http_message_get_header_name(SXE_HTTP_MESSAGE * message)
+sxe_http_message_get_header_name(const SXE_HTTP_MESSAGE * message)
 {
     SXEA1(message->name_length > 0, "%s: called when no header parsed", __func__);
     return &message->buffer[message->consumed];
 }
 
 static inline unsigned
-sxe_http_message_get_header_name_length(SXE_HTTP_MESSAGE * message)
+sxe_http_message_get_header_name_length(const SXE_HTTP_MESSAGE * message)
 {
     return message->name_length;
 }
 
 static inline const char *
-sxe_http_message_get_header_value(SXE_HTTP_MESSAGE * message)
+sxe_http_message_get_header_value(const SXE_HTTP_MESSAGE * message)
 {
     return &message->buffer[message->value_offset];
 }
 
 static inline unsigned
-sxe_http_message_get_header_value_length(SXE_HTTP_MESSAGE * message) {
+sxe_http_message_get_header_value_length(const SXE_HTTP_MESSAGE * message) {
     return message->value_length;
 }
 
 static inline unsigned
-sxe_http_message_get_ignore_length(SXE_HTTP_MESSAGE * message) {
+sxe_http_message_get_ignore_length(const SXE_HTTP_MESSAGE * message) {
     return message->ignore_length;
 }
 
 static inline unsigned
-sxe_http_message_get_buffer_length(SXE_HTTP_MESSAGE * message) {
+sxe_http_message_get_buffer_length(const SXE_HTTP_MESSAGE * message) {
     return message->buffer_length;
 }
 
@@ -144,7 +144,7 @@ sxe_http_message_set_ignore_line(SXE_HTTP_MESSAGE * message) {
 }
 
 static inline void
-sxe_http_message_buffer_shift_ignore_length(SXE_HTTP_MESSAGE * message) {
+sxe_http_message_buffer_shift_ignore_length(const SXE_HTTP_MESSAGE * message) {
     memmove(SXE_CAST_NOCONST(char *, message->buffer), message->buffer + message->ignore_length, message->buffer_length);
 }
 

@@ -23,12 +23,13 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include "mock.h"
+#include "kit-alloc.h"
+#include "kit-mock.h"
 #include "sxe.h"
-#include "sxe-alloc.h"
 #include "sxe-log.h"
 #include "sxe-socket.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -55,7 +56,7 @@ test_event_read(SXE * this, int length)
     tap_ev_queue q = SXE_USER_DATA(this);
     SXE_UNUSED_PARAMETER(length);
     SXEE6I("test_event_read(length=%d)", length);
-    tap_ev_queue_push(q, __func__, 3, "this", this, "buf", tap_dup(SXE_BUF(this), SXE_BUF_USED(this)), "used", SXE_BUF_USED(this));
+    tap_ev_queue_push(q, __func__, 3, "this", this, "buf", test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))), "used", SXE_BUF_USED(this));
     sxe_buf_clear(this);
     SXER6I("return");
 }
@@ -89,7 +90,7 @@ main(void)
     SXE_LIST          buffer_list;
     tap_ev_queue      q_client;
     tap_ev_queue      q_server;
-    tap_ev            ev;
+    tap_ev            ev, sev;
     char              readbuf[1024];
 
     putenv((char *)(intptr_t)"SXE_LOG_LEVEL_LIBSXE_LIB_SXE_LIST=5");
@@ -97,8 +98,8 @@ main(void)
     putenv((char *)(intptr_t)"SXE_LOG_LEVEL_LIBSXE_LIB_SXE=5");  // Increase this if you're debugging this particular test
 
     plan_tests(8);
-    uint64_t start_allocations = sxe_allocations;
-    sxe_alloc_diagnostics      = true;
+    uint64_t start_allocations = kit_memory_allocations();
+    KIT_ALLOC_SET_LOG(1);
 
     sxe_register(3, 0);
 
@@ -117,8 +118,9 @@ main(void)
     sxe_connect(client, "127.0.0.1", SXE_LOCAL_PORT(listener));
 
     is_eq(test_tap_ev_queue_identifier_wait(q_client, TEST_WAIT, &ev), "test_event_connect", "Client connected");
-    is_eq(test_tap_ev_queue_identifier_wait(q_server, TEST_WAIT, &ev), "test_event_connect", "Server connected");
-    server = SXE_CAST_NOCONST(SXE *, tap_ev_arg(ev, "this"));
+    tap_ev_free(ev);
+    is_eq(test_tap_ev_queue_identifier_wait(q_server, TEST_WAIT, &sev), "test_event_connect", "Server connected");
+    server = SXE_CAST_NOCONST(SXE *, tap_ev_arg(sev, "this"));
     sxe_buffer_construct_const(&buffers[0], "Hello",    SXE_LITERAL_LENGTH("Hello"   ));
     sxe_buffer_construct_const(&buffers[1], ", world!", SXE_LITERAL_LENGTH(", world!"));
 
@@ -144,7 +146,7 @@ main(void)
         char     * tempbuf;
         int        i;
 
-        tempbuf = sxe_calloc(TEST_COPIES, sizeof sendbuf);
+        tempbuf = kit_calloc(TEST_COPIES, sizeof sendbuf);
         SXEA1(tempbuf != NULL, "failed to allocate %u bytes", SXE_CAST(unsigned, TEST_COPIES * sizeof(sendbuf)));
         sxe_buffer_list_construct(&buffer_list);
 
@@ -163,11 +165,18 @@ main(void)
             is(result, SXE_RETURN_OK, "sxe_send_buffers sent all data at once");
         }
 
-        sxe_free(tempbuf);
+        kit_free(tempbuf);
     }
 
+    tap_ev_free(sev);
+    sxe_close(listener);
+    sxe_close(client);
+    free(q_client);    // CONVENTION EXCLUSION: OK in a test program
+    free(q_server);    // CONVENTION EXCLUSION: OK in a test program
+    test_plug();
+
     sxe_fini();
-    is(sxe_allocations, start_allocations, "No memory was leaked");
+    is(kit_memory_allocations(), start_allocations, "No memory was leaked");
     return exit_status();
 }
 

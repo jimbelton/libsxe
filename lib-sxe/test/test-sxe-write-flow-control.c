@@ -23,11 +23,11 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include "mock.h"
+#include "kit-mock.h"
 #include "sxe.h"
 #include "sxe-log.h"
 #include "sxe-socket.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -138,6 +138,7 @@ main(void)
     is(sxe_connect(client, "127.0.0.1", SXE_LOCAL_PORT(server)), SXE_RETURN_OK, "SXE connecting from client");
 
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_server, 1, &ev), "test_event_connected_server", "Server connected");
+    tap_ev_free(ev);
 
     is(tap_ev_queue_length(tap_q_client),  0, "There are no pending events at this point");
     is(tap_ev_queue_length(tap_q_server),  0, "There are no pending events at this point");
@@ -165,12 +166,14 @@ main(void)
         sxe_buf_clear(client);
         last = test_tap_ev_queue_identifier_wait(tap_q_client, 1, &ev);
         SXEA1(strcmp(last, "test_event_read_client") == 0, "Unexpected event %s", last);
+        tap_ev_free(ev);
     } while (tap_ev_queue_length(tap_q_client) != 0);
 
     // Server becomes writable again
     //test_process_all_libev_events();
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_server, 1, &ev), "test_cb_server_sxe_writable",
           "Got a read event caused by the client closing");
+    tap_ev_free(ev);
 
 
     // Server becomes backed up again...
@@ -196,9 +199,11 @@ main(void)
     //test_process_all_libev_events();
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_server, 1, &ev), "test_cb_server_sxe_writable",
           "Got a read event cause by the client closing");
+    tap_ev_free(ev);
 
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_server, 1, &ev), "test_event_close_server",
           "Got a read event cause by the client closing");
+    tap_ev_free(ev);
 
     is(tap_ev_queue_length(tap_q_server),  0, "There are no pending server events at this point");
 
@@ -214,6 +219,7 @@ main(void)
 
     //test_process_all_libev_events();
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_server, 1, &ev), "test_event_connected_server", "Server connected");
+    tap_ev_free(ev);
 
     // Might be some read events left over in the queue...
     while (tap_ev_queue_length(tap_q_client) != 0) {
@@ -221,6 +227,7 @@ main(void)
         sxe_buf_clear(client);
         last = test_tap_ev_queue_identifier_wait(tap_q_client, 1, &ev);
         SXEA1(strcmp(last, "test_event_read_client") == 0, "Unexpected event %s", last);
+        tap_ev_free(ev);
     }
 
     is(tap_ev_queue_length(tap_q_client),  0, "There are no pending client events at this point");
@@ -250,11 +257,13 @@ main(void)
         sxe_buf_clear(client);
         last = test_tap_ev_queue_identifier_wait(tap_q_client, 1, &ev);
         SXEA1(strcmp(last, "test_event_read_client") == 0, "Unexpected event %s", last);
+        tap_ev_free(ev);
     } while (tap_ev_queue_length(tap_q_client) != 0);
 
     //test_process_all_libev_events();
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_server, 1, &ev), "test_cb_server_sxe_writable",
           "The first writable call back was called");
+    tap_ev_free(ev);
 
     // Shift off all the client read events
     while (tap_ev_queue_length(tap_q_client) != 0) {
@@ -262,11 +271,13 @@ main(void)
         sxe_buf_clear(client);
         last = test_tap_ev_queue_identifier_wait(tap_q_client, 1, &ev);
         SXEA1(strcmp(last, "test_event_read_client") == 0, "Unexpected event %s", last);
+        tap_ev_free(ev);
     }
 
     test_process_all_libev_events();
     is_eq(test_tap_ev_queue_identifier_wait(tap_q_server, 1, &ev), "test_cb_server_sxe_writable",
           "The second writable callback was called");
+    tap_ev_free(ev);
 
     return exit_status();
 }

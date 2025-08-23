@@ -98,9 +98,12 @@ main(void)
         SXEA1(sxe_connect(client, "127.0.0.1", SXE_LOCAL_PORT(listener)) == SXE_RETURN_OK,          "Failed to connect to HTTPD");
         is_eq(test_tap_ev_queue_identifier_wait(q_client, TEST_WAIT, &event), "client_connect", "Got a client connected event");
         is(tap_ev_arg(event, "this"), client,                                                        "It's the client");
+        tap_ev_free(event);
         is_eq(test_tap_ev_queue_identifier_wait(tq_server, TEST_WAIT, &event), "evhttp_connect",     "Got a server connected event");
+        tap_ev_free(event);
         sxe_close(client);
         is_eq(test_tap_ev_queue_identifier_wait(tq_server, TEST_WAIT, &event), "evhttp_close",       "Got a server close event");
+        tap_ev_free(event);
         is(tap_ev_queue_length(tq_server),                                     0,                    "No server events lurking");
     }
 
@@ -114,8 +117,10 @@ main(void)
         SXEA1(sxe_connect(client, "127.0.0.1", SXE_LOCAL_PORT(listener)) == SXE_RETURN_OK,          "Failed to connect to HTTPD");
         is_eq(test_tap_ev_queue_identifier_wait(q_client, TEST_WAIT, &event), "client_connect", "Got a client connected event");
         is(tap_ev_arg(event, "this"), client,                                                        "It's the client");
+        tap_ev_free(event);
         is_eq(test_tap_ev_queue_identifier_wait(tq_server, TEST_WAIT, &event), "evhttp_connect",     "Got a server connect event");
         TEST_SXE_SEND_LITERAL(client, "GISSLERB\r\n", client_sent, q_client, TEST_WAIT, &event);
+        tap_ev_free(event);
 
         test_ev_queue_wait_read(q_client, TEST_WAIT, &event, client, "client_read", buffer, SXE_LITERAL_LENGTH(TEST_400), "client");
 
@@ -133,18 +138,23 @@ main(void)
         if (strcmp(test_tap_ev_queue_identifier_wait(q_client, TEST_WAIT, &event), "client_connect") == 0) {
             pass(                                                                                        "Got a client connected event");
             is(tap_ev_arg(event, "this"), client2,                                                       "It's the 2nd client");
+            tap_ev_free(event);
             is_eq(test_tap_ev_queue_identifier_wait(q_client, TEST_WAIT, &event), "client_close",   "Got a client closed event");
             is(tap_ev_arg(event, "this"), client,                                                        "It's the 1st (reaped) client");
         }
         else {
             is_eq(tap_ev_identifier(event),                                        "client_close",   "Got a client closed event");
             is(tap_ev_arg(event, "this"), client,                                                        "It's the 1st (reaped) client");
+            tap_ev_free(event);
             is_eq(test_tap_ev_queue_identifier_wait(q_client, TEST_WAIT, &event), "client_connect", "Got a client connected event");
             is(tap_ev_arg(event, "this"), client2,                                                       "It's the 2nd client");
         }
+        tap_ev_free(event);
 
         is_eq(test_tap_ev_queue_identifier_wait(tq_server, TEST_WAIT, &event),     "evhttp_connect",     "Got a server connect event");
+        tap_ev_free(event);
         is_eq(test_tap_ev_queue_identifier_wait(tq_server, TEST_WAIT, &event),     "evhttp_close",       "Got a server close event");
+        tap_ev_free(event);
 
         sxe_close(client2);
        // is_eq(test_tap_ev_queue_identifier_wait(tq_server, TEST_WAIT, &event),     "evhttp_close",       "Got a server close event");
@@ -158,6 +168,7 @@ main(void)
         diag("length of server queue = %u", tap_ev_queue_length(tq_server));
 
         is_eq(test_tap_ev_queue_identifier_wait(tq_server, TEST_WAIT, &event),     "evhttp_close",       "Got a server close event");
+        tap_ev_free(event);
 
         SXEA1((client = test_new_tcp(NULL, "0.0.0.0", 0, client_connect, client_read, client_close)) != NULL,
                "Failed to allocate client SXE");
@@ -168,7 +179,9 @@ main(void)
 #endif
         is_eq(test_tap_ev_queue_identifier_wait(q_client, TEST_WAIT, &event), "client_connect",     "Got a client connected event");
         is(tap_ev_arg(event, "this"), client,                                                            "It's the client");
+        tap_ev_free(event);
         is_eq(test_tap_ev_queue_identifier_wait(tq_server, TEST_WAIT, &event), "evhttp_connect",         "Got a server connected event");
+        tap_ev_free(event);
         request = cases[SXE_USER_DATA_AS_INT(client)].request;
         test_sxe_send(client, request, strlen(request), client_sent, "client_sent", q_client, TEST_WAIT, &event);
         response = cases[id].response;
@@ -181,6 +194,7 @@ main(void)
     }
 
     sxe_close(listener);
+    test_plug();
     return exit_status();
 }
 

@@ -1,6 +1,8 @@
 #ifndef __COMMON_H__
 #define __COMMON_H__
 
+#include "sxe-test-ev.h"
+
 extern tap_ev_queue q_client;
 extern tap_ev_queue q_httpd;
 
@@ -26,24 +28,12 @@ test_sxe_register_and_init(int clients)
 
     q_client = tap_ev_queue_new();
     q_httpd  = tap_ev_queue_new();
-
-#if defined(ENABLE_SSL) && !defined(SXE_DISABLE_OPENSSL)
-    {
-        const char *cert = "../../lib-sxe/test/test-sxe-ssl.cert";
-        const char *pkey = "../../lib-sxe/test/test-sxe-ssl.pkey";
-        sxe_ssl_register(clients);
-        sxe_ssl_init(cert, pkey, cert, ".");
-    }
-#endif
 }
 
 static inline SXE *
 test_httpd_listen(SXE_HTTPD *server, const char * iface, unsigned short port)
 {
     SXE * sxe = sxe_httpd_listen(server, iface, port);
-#if defined(ENABLE_SSL) && !defined(SXE_DISABLE_OPENSSL)
-    sxe_ssl_enable(sxe);
-#endif
     return sxe;
 }
 
@@ -51,9 +41,6 @@ static inline SXE *
 test_new_tcp(SXE * ignored, const char * iface, unsigned short port, SXE_IN_EVENT_CONNECTED on_conn, SXE_IN_EVENT_READ on_read, SXE_IN_EVENT_CLOSE on_close)
 {
     SXE * sxe = sxe_new_tcp(ignored, iface, port, on_conn, on_read, on_close);
-#if defined(ENABLE_SSL) && !defined(SXE_DISABLE_OPENSSL)
-    sxe_ssl_enable(sxe);
-#endif
     return sxe;
 }
 

@@ -23,10 +23,11 @@
 #include <string.h>
 #include <unistd.h> /* for __func__ on Windows */
 
-#include "mock.h"
+#include "kit-mock.h"
 #include "sxe.h"
 #include "sxe-socket.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -38,7 +39,7 @@ test_event_read(SXE * this, int length)
     SXEE6I("%s(length=%d)", __func__, length);
     tap_ev_push(__func__, 4, "this",   this,
                              "length", length,
-                             "buf",    tap_dup(SXE_BUF(this), SXE_BUF_USED(this)),
+                             "buf",    test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))),
                              "used",   SXE_BUF_USED(this));
     SXER6("return");
 }
@@ -137,6 +138,7 @@ test_case_sxe_udp_both_ends(void)
     is(SXE_CAST_NOCONST(unsigned, tap_ev_arg(ev, "used")),
                                  SXE_LITERAL_LENGTH("HELo\n"),            "'used' is %u",   (unsigned)SXE_LITERAL_LENGTH("HELo\n"));
     is_eq(tap_ev_arg(ev, "buf"), "HELo\n",                                "'buf' is 'HELo\\n'");
+    tap_ev_free(ev);
     is(tap_ev_length(), 0,                                                "No more events in the queue");
 
     sxe_close(client);
@@ -176,6 +178,7 @@ test_case_sxe_udp_happy_path(void)
 
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_read", "Got a read event");
     is(tap_ev_arg(ev, "this"),   server,                                  "...on the server");
+    tap_ev_free(ev);
 
     client_addr.sin_family      = AF_INET;
     client_addr.sin_port        = SXE_PEER_PORT(server);
@@ -216,6 +219,7 @@ test_case_sxe_recvfrom_sendto_errors(void)
     int                client_socket = -1;
     struct sockaddr_in client_addr;
     struct sockaddr_in server_address;
+    tap_ev             ev;
 
     SXEE6("%s()", __func__);
 
@@ -226,7 +230,8 @@ test_case_sxe_recvfrom_sendto_errors(void)
     is((sent = sendto(client_socket, "HELO\n", 5, 0, (struct sockaddr *)&server_address, sizeof(server_address))), 5,
        "Sent 5 bytes to server: (%d) %s", sxe_socket_get_last_error(), sxe_socket_get_last_error_as_str());
     MOCK_SET_HOOK(recvfrom, test_mock_recvfrom);
-    is_eq(test_tap_ev_identifier_wait(TEST_WAIT, NULL), "test_mock_recvfrom", "Mocked recvfrom called by server");
+    is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_mock_recvfrom", "Mocked recvfrom called by server");
+    tap_ev_free(ev);
     MOCK_SET_HOOK(recvfrom, recvfrom);
 
     /* Test sendto failure handling.
@@ -252,5 +257,6 @@ main(void)
     test_case_sxe_recvfrom_sendto_errors();    /* Don't do last, to catch any spurious events that this might generate - yuck */
     test_case_sxe_udp_happy_path();
     test_case_sxe_udp_both_ends();
+    test_plug();
     return exit_status();
 }

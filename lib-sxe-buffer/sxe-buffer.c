@@ -28,7 +28,6 @@
 #include <unistd.h>
 
 #include "sxe-buffer.h"
-#include "sxe-log.h"
 #include "sxe-util.h"
 
 #define SXE_BUFFER_FLAG_IS_CSTR  0x01
@@ -203,7 +202,7 @@ sxe_buffer_construct_const(SXE_BUFFER * buffer, const char * buf, unsigned lengt
     buffer->flags |= SXE_BUFFER_FLAG_IS_CONST;
 }
 
-int
+__printflike(2, 3) int
 sxe_buffer_printf(SXE_BUFFER * buffer, const char * fmt, ...)
 {
     va_list ap;

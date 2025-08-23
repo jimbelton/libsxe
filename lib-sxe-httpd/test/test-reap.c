@@ -39,8 +39,10 @@ main(void)
            "Failed to allocate client SXE");
     SXEA1(sxe_connect(client, "127.0.0.1", SXE_LOCAL_PORT(listener)) == SXE_RETURN_OK,          "Failed to connect to HTTPD");
     is_eq(test_tap_ev_queue_identifier_wait(q_client, TEST_WAIT, &event), "client_connect", "Got 1st client connected event");
+    tap_ev_free(event);
     is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &event), "h_connect",     "Got 1st server connect event");
     server = SXE_CAST(SXE *, tap_ev_arg(event, "this"));
+    tap_ev_free(event);
 
     /* 1st client: send a complete request line */
     TEST_SXE_SEND_LITERAL(client, "GET /good HTTP/1.1\r\n", client_sent, q_client, TEST_WAIT, &event);
@@ -51,6 +53,7 @@ main(void)
      */
     is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &event), "h_request",     "Got 1st server request event");
     is(tap_ev_arg(event, "this"), server,                                                        "It's the 1st server");
+    tap_ev_free(event);
     usleep(300000);
 
     /* 2nd connection, reaping happens, the 1st one got reaped */
@@ -59,19 +62,24 @@ main(void)
     SXEA1(sxe_connect(client2, "127.0.0.1", SXE_LOCAL_PORT(listener)) == SXE_RETURN_OK,         "Failed to connect to HTTPD");
 
     is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &event), "h_connect",     "Got 2nd server connect event");
+    tap_ev_free(event);
     is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &event), "h_close",       "Got a server close event");
     is(tap_ev_arg(event, "this"), server,                                                        "It's the 1st server");
+    tap_ev_free(event);
 
     /* Pull these two arguments off in any order */
     test_process_all_libev_events();
     ok((event = tap_ev_queue_shift_next(q_client, "client_connect")) != NULL, "Got 2nd client connected event");
+    tap_ev_free(event);
     ok((event = tap_ev_queue_shift_next(q_client, "client_close")) != NULL, "Got a client close event");
     is(tap_ev_arg(event, "this"), client,                                                        "It's the 1st client");
+    tap_ev_free(event);
 
     is(tap_ev_queue_length(q_httpd),                                         0,                "No server events lurking");
     is(tap_ev_queue_length(q_client),                                         0,                "No client events lurking");
 
     sxe_close(listener);
+    sxe_httpd_destroy(&httpd);
     return exit_status();
 }
 

@@ -6,7 +6,8 @@
 #include "sxe.h"
 #include "sxe-dirwatch.h"
 #include "sxe-log.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -25,7 +26,7 @@ test_dirwatch_event(EV_P_ const char *chfile, int chflags, void * user_data)
     SXE_UNUSED_PARAMETER(loop);
     SXEE6("test_dirwatch_event(chfile=%s, chflags=%08x, user_data=%p)", chfile, chflags, user_data);
     tap_ev_push(__func__, 3,
-                "chfile", tap_dup(chfile, strlen(chfile)),
+                "chfile", test_leak(tap_dup(chfile, strlen(chfile))),
                 "chflags", chflags,
                 "user_data", user_data);
     SXER6("return");
@@ -88,26 +89,31 @@ main(void)
         is_eq(tap_ev_arg(ev, "chfile"), "created",                                 "Got filename %s", fname);
         is(tap_ev_arg(ev, "chflags"), SXE_DIRWATCH_CREATED,                        "Got flags=SXE_DIRWATCH_CREATED");
         is(tap_ev_arg(ev, "user_data"), 1,                                         "Got user_data=1 (%s)", tempdir1);
+        tap_ev_free(ev);
 
         is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_dirwatch_event",  "Got a dirwatch event");
         is_eq(tap_ev_arg(ev, "chfile"), "created",                                 "Got filename %s", fname);
         is(tap_ev_arg(ev, "chflags"), SXE_DIRWATCH_MODIFIED,                       "Got flags=SXE_DIRWATCH_MODIFIED");
         is(tap_ev_arg(ev, "user_data"), 1,                                         "Got user_data=1 (%s)", tempdir1);
+        tap_ev_free(ev);
 
         is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_dirwatch_event",  "Got a dirwatch event");
         is_eq(tap_ev_arg(ev, "chfile"), "created",                                 "Got filename %s", fname);
         is(tap_ev_arg(ev, "chflags"), SXE_DIRWATCH_DELETED,                        "Got flags=SXE_DIRWATCH_DELETED");
         is(tap_ev_arg(ev, "user_data"), 1,                                         "Got user_data=1 (%s)", tempdir1);
+        tap_ev_free(ev);
 
         is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_dirwatch_event",  "Got a dirwatch event");
         is_eq(tap_ev_arg(ev, "chfile"), "renamed",                                 "Got filename %s", rname);
         is(tap_ev_arg(ev, "chflags"), SXE_DIRWATCH_CREATED,                        "Got flags=SXE_DIRWATCH_CREATED");
         is(tap_ev_arg(ev, "user_data"), 1,                                         "Got user_data=1 (%s)", tempdir1);
+        tap_ev_free(ev);
 
         is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_dirwatch_event",  "Got a dirwatch event");
         is_eq(tap_ev_arg(ev, "chfile"), "renamed",                                 "Got filename %s", rname);
         is(tap_ev_arg(ev, "chflags"), SXE_DIRWATCH_DELETED,                        "Got flags=SXE_DIRWATCH_DELETED");
         is(tap_ev_arg(ev, "user_data"), 1,                                         "Got user_data=1 (%s)", tempdir1);
+        tap_ev_free(ev);
     }
 
     /* tempdir2: modified */
@@ -127,6 +133,7 @@ main(void)
         is_eq(tap_ev_arg(ev, "chfile"), rel,                                       "Got filename %s", fname);
         is(tap_ev_arg(ev, "chflags"), SXE_DIRWATCH_MODIFIED,                       "Got flags=SXE_DIRWATCH_MODIFIED");
         is(tap_ev_arg(ev, "user_data"), 2,                                         "Got user_data=2 (%s)", tempdir2);
+        tap_ev_free(ev);
     }
 
     /* tempdir3: deleted */
@@ -146,6 +153,7 @@ main(void)
         is_eq(tap_ev_arg(ev, "chfile"), rel,                                       "Got filename %s", fname);
         is(tap_ev_arg(ev, "chflags"), SXE_DIRWATCH_DELETED,                        "Got flags=SXE_DIRWATCH_DELETED");
         is(tap_ev_arg(ev, "user_data"), 3,                                         "Got user_data=3 (%s)", tempdir3);
+        tap_ev_free(ev);
     }
 
     rmdir(tempdir1);
@@ -153,6 +161,7 @@ main(void)
     rmdir(tempdir3);
 
     sxe_dirwatch_stop();
+    test_plug();
 
 #endif
     return exit_status();

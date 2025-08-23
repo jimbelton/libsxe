@@ -29,7 +29,7 @@
 
 #define SXE_SPAWN_GET_PID(this) ((this)->pid)
 #define SXE_SPAWN_GET_SXE(this) ((this)->sxe)
-#define SXE_SPAWN_MAKE(this)    {(this)->pid = 0; (this)->sxe = NULL;}
+#define SXE_SPAWN_MAKE(this)    do { (this)->pid = 0; (this)->sxe = NULL; } while (0)
 
 typedef struct SXE_STRUCT_SPAWN {
     pid_t pid;

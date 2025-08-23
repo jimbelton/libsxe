@@ -22,17 +22,18 @@
 #include <assert.h>
 #include <string.h>
 #include <sys/types.h>
+#include <tap.h>
 
-#include "mock.h"
+#include "kit-mock.h"
 #include "sxe.h"
-#include "sxe-alloc.h"
+#include "kit-alloc.h"
 #include "sxe-log.h"
 #include "sxe-pool.h"
 #include "sxe-pool-tcp.h"
 #include "sxe-pool-tcp-private.h"
 #include "sxe-socket.h"
-#include "sxe-test.h"
-#include "tap.h"
+#include "sxe-test-ev.h"
+#include "sxe-test-leak.h"
 
 #ifdef WINDOWS_NT
 #else
@@ -76,7 +77,7 @@ test_event_client_read(SXE * this, int length)
 {
     SXEE6I("test_event_client_read(length=%d)", length);
     SXEA1I(length != 0, "test_event_client_read called with length == 0");
-    tap_ev_push(__func__, 4, "this", this, "user_data", SXE_USER_DATA(this), "length", length, "buf", tap_dup(SXE_BUF(this), SXE_BUF_USED(this)));
+    tap_ev_push(__func__, 4, "this", this, "user_data", SXE_USER_DATA(this), "length", length, "buf", test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))));
     SXE_BUF_CLEAR(this);
     SXER6I("return");
 }
@@ -104,7 +105,7 @@ static void
 test_event_server_read(SXE * this, int length)
 {
     SXEE6I("test_event_server_read(length=%d)", length);
-    tap_ev_queue_push(server_queue, __func__, 3, "this", this, "length", length, "buf", tap_dup(SXE_BUF(this), SXE_BUF_USED(this)));
+    tap_ev_queue_push(server_queue, __func__, 3, "this", this, "length", length, "buf", test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))));
     SXE_BUF_CLEAR(this);
     SXER6I("return");
 }
@@ -156,6 +157,7 @@ test_expect_server_read(const char * expected_buf, unsigned expected_length)
     else {
         is_strncmp(tap_ev_arg(ev, "buf"), expected_buf, strlen(expected_buf), "Server received '%s'", expected_buf);
     }
+    tap_ev_free(ev);
 
     SXER6("return // this=%p", this);
     return this;
@@ -164,15 +166,17 @@ test_expect_server_read(const char * expected_buf, unsigned expected_length)
 static void
 test_check_ready_to_write(SXE_POOL_TCP * pool, unsigned expected, const char * func, unsigned line)
 {
+    tap_ev   ev;
     unsigned i;
 
     /* Wait for and count any ready_to_write events we expect */
     for (i = 0; i < expected; i++) {
         sxe_pool_tcp_queue_ready_to_write_event(pool);
 
-        if (test_tap_ev_shift_wait(WAIT) == NULL) {
+        if ((ev = test_tap_ev_shift_wait(WAIT)) == NULL) {
             break;
         }
+        tap_ev_free(ev);
     }
 
     is(i, expected, "%s:%u:%u ready to write events have occurred", func, line, expected);
@@ -202,8 +206,10 @@ test_case_happy_path(void)
                                     test_event_client_connect, test_event_client_read, test_event_client_close, NO_TIMEOUT,
                                     NO_TIMEOUT, test_pool_event_timeout, NULL);
     ok(pool != NULL, "happy_pool was initialized");
-    is_eq(tap_ev_identifier(test_next_client_event()), "test_event_client_connect", "1st client connect");
-    is_eq(tap_ev_identifier(test_next_client_event()), "test_event_client_connect", "2nd client connect");
+    is_eq(tap_ev_identifier(ev = test_next_client_event()), "test_event_client_connect", "1st client connect");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_client_event()), "test_event_client_connect", "2nd client connect");
+    tap_ev_free(ev);
 
     /* Now show that we can write stuff to the connection */
 
@@ -214,6 +220,7 @@ test_case_happy_path(void)
     is_eq(tap_ev_identifier(ev = test_next_client_event()), "test_event_client_read", "1st client read");
     is(SXE_CAST(int, tap_ev_arg(ev, "length")), 5,          "Five bytes of data received on the tcp pool object");
     is_strncmp(tap_ev_arg(ev, "buf"), "There", 5,           "Received 'There' on the tcp pool object");
+    tap_ev_free(ev);
 
     /* Two sends at a time */
 
@@ -233,13 +240,16 @@ test_case_happy_path(void)
         is_eq(tap_ev_identifier(ev = test_next_client_event()), "test_event_client_read", "2nd or 3rd client read");
         is(SXE_CAST(int, tap_ev_arg(ev, "length")), 3,          "3 bytes of data received on the tcp pool object");
         is_strncmp(tap_ev_arg(ev, "buf"), "xxx", 3,             "Received 'xxx' on the tcp pool object");
+        tap_ev_free(ev);
     }
 
     /* Shut 'er down */
 
     sxe_pool_tcp_delete(NULL, pool);
-    is_eq(tap_ev_identifier(test_next_server_event()), "test_event_server_close", "1st server connection closed");
-    is_eq(tap_ev_identifier(test_next_server_event()), "test_event_server_close", "2nd server connection closed");
+    is_eq(tap_ev_identifier(ev = test_next_server_event()), "test_event_server_close", "1st server connection closed");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_server_event()), "test_event_server_close", "2nd server connection closed");
+    tap_ev_free(ev);
 
     sxe_close(listener);
     test_case_cleanup();
@@ -268,10 +278,14 @@ test_case_connection_closed_and_reopened(void)
                                     test_event_client_connect, test_event_client_read, test_event_client_close, NO_TIMEOUT,
                                     NO_TIMEOUT, test_pool_event_timeout, NULL);
     ok(pool != NULL, "recon_pool was initialized");
-    is_eq(tap_ev_identifier(test_next_client_event()),      "test_event_client_connect", "1st client connect");
-    is_eq(tap_ev_identifier(test_next_client_event()),      "test_event_client_connect", "2nd client connect");
-    is_eq(tap_ev_identifier(test_next_server_event()),      "test_event_server_connect", "1st server connect");
-    is_eq(tap_ev_identifier(test_next_server_event()),      "test_event_server_connect", "2nd server connect");
+    is_eq(tap_ev_identifier(ev = test_next_client_event()),      "test_event_client_connect", "1st client connect");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_client_event()),      "test_event_client_connect", "2nd client connect");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_server_event()),      "test_event_server_connect", "1st server connect");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_server_event()),      "test_event_server_connect", "2nd server connect");
+    tap_ev_free(ev);
 
     test_check_ready_to_write(pool, 2, __func__, __LINE__);
     is(sxe_pool_tcp_write(pool, "close_one_", 10, (void *)0xDEADBABE), SXE_RETURN_OK,    "Successfully wrote 'close_one_' to the tcp pool object");
@@ -283,14 +297,20 @@ test_case_connection_closed_and_reopened(void)
     is_strncmp(tap_ev_arg(ev, "buf"),                       "_one_", 5,                  "Response data is as expected");
     is(tap_ev_arg(ev, "user_data"),                         0xDEADBABE,                  "User data is 0xDEADBABE as expected (%p)",
        tap_ev_arg(ev, "user_data"));
+    tap_ev_free(ev);
 
-    is_eq(tap_ev_identifier(test_next_client_event()),      "test_event_client_close",   "Client got the close indication");
-    is_eq(tap_ev_identifier(test_next_client_event()),      "test_event_client_connect", "Connection re-opened (client indication)");
-    is_eq(tap_ev_identifier(test_next_server_event()),      "test_event_server_connect", "Connection re-opened (server connect)");
+    is_eq(tap_ev_identifier(ev = test_next_client_event()),      "test_event_client_close",   "Client got the close indication");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_client_event()),      "test_event_client_connect", "Connection re-opened (client indication)");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_server_event()),      "test_event_server_connect", "Connection re-opened (server connect)");
+    tap_ev_free(ev);
 
     sxe_pool_tcp_delete(NULL, pool);
-    is_eq(tap_ev_identifier(test_next_server_event()),      "test_event_server_close",   "first server connection was closed");
-    is_eq(tap_ev_identifier(test_next_server_event()),      "test_event_server_close",   "second server connection was closed");
+    is_eq(tap_ev_identifier(ev = test_next_server_event()),      "test_event_server_close",   "first server connection was closed");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_server_event()),      "test_event_server_close",   "second server connection was closed");
+    tap_ev_free(ev);
 
     sxe_close(listener);
     test_case_cleanup();
@@ -340,10 +360,15 @@ test_case_pool_too_big_to_service(void)
                                         NO_TIMEOUT, NO_TIMEOUT, test_pool_event_timeout, NULL);
     ok(big_pool                                          != NULL,                        "Created big pool of 20 connections");
     is_eq(tap_ev_identifier(ev = test_next_client_event()), "test_event_client_connect", "1st client connected");
+    tap_ev_free(ev);
     is_eq(tap_ev_identifier(ev = test_next_client_event()), "test_event_client_connect", "2nd client connected");
+    tap_ev_free(ev);
     is_eq(tap_ev_identifier(ev = test_next_client_event()), "test_event_client_connect", "3rd client connected");
+    tap_ev_free(ev);
     is_eq(tap_ev_identifier(ev = test_next_client_event()), "test_event_client_connect", "4th client connected");
+    tap_ev_free(ev);
     is_eq(tap_ev_identifier(ev = test_next_client_event()), "test_event_client_connect", "5th client connected");
+    tap_ev_free(ev);
 
     /* Delete the pool, but don't test for close events - we don't care, will never do this in production.
      */
@@ -377,8 +402,10 @@ test_case_max_capacity(void)
                                     test_event_client_connect, test_event_client_read, test_event_client_close, NO_TIMEOUT,
                                     NO_TIMEOUT, test_pool_event_timeout, NULL);
     ok(pool                                              != NULL,                        "max_capacity_pool was initialized");
-    is_eq(tap_ev_identifier(test_next_client_event()),      "test_event_client_connect", "1st client connected");
-    is_eq(tap_ev_identifier(test_next_client_event()),      "test_event_client_connect", "2nd client connected");
+    is_eq(tap_ev_identifier(ev = test_next_client_event()),      "test_event_client_connect", "1st client connected");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_client_event()),      "test_event_client_connect", "2nd client connected");
+    tap_ev_free(ev);
 
     /* Write to the connections we've established */
 
@@ -386,11 +413,13 @@ test_case_max_capacity(void)
     is(sxe_pool_tcp_write(pool, "max one", 7, buf),         SXE_RETURN_OK,               "Wrote 'max one'");
     is_eq(tap_ev_identifier(ev = test_next_server_event()), "test_event_server_read",    "1st request read by server");
     sxe_first = SXE_CAST_NOCONST(SXE *, tap_ev_arg(ev, "this"));
+    tap_ev_free(ev);
 
     test_check_ready_to_write(pool, 1, __func__, __LINE__);
     is(sxe_pool_tcp_write(pool, "max two", 7, buf),         SXE_RETURN_OK,               "Wrote 'max two'");
     is_eq(tap_ev_identifier(ev = test_next_server_event()), "test_event_server_read",    "2nd request read by server");
     sxe_second = SXE_CAST_NOCONST(SXE *, tap_ev_arg(ev, "this"));
+    tap_ev_free(ev);
 
     /* Make sure that the connections are different */
 
@@ -400,19 +429,24 @@ test_case_max_capacity(void)
     is(tap_ev_length(), 0,                                                               "No events are queued (blocked)");
 
     is(sxe_write(sxe_first, "xxx", 3),                      SXE_RETURN_OK,               "Respond to the first request");
-    is_eq(tap_ev_identifier(test_next_client_event()),      "test_event_client_read",    "Client got the response");
-    is_eq(tap_ev_identifier(test_next_client_event()),      "test_event_client_write",   "Client is now ready to write");
+    is_eq(tap_ev_identifier(ev = test_next_client_event()),      "test_event_client_read",    "Client got the response");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_client_event()),      "test_event_client_write",   "Client is now ready to write");
+    tap_ev_free(ev);
 
     is(sxe_write(sxe_second, "xxx", 3),                     SXE_RETURN_OK,               "Respond to the second request");
-    is_eq(tap_ev_identifier(test_next_client_event()),      "test_event_client_read",     "Client got the response");
+    is_eq(tap_ev_identifier(ev = test_next_client_event()),      "test_event_client_read",     "Client got the response");
+    tap_ev_free(ev);
     /* Shouldn't get another ready to write event, because we didn't ask for one with sxe_pool_tcp_queue_ready_to_write_event */
 
     /* Intentionally closing the server listener down first here
      */
     sxe_close(listener);
     sxe_pool_tcp_delete(NULL, pool);
-    is_eq(tap_ev_identifier(test_next_server_event()),      "test_event_server_close",   "first server connection was closed");
-    is_eq(tap_ev_identifier(test_next_server_event()),      "test_event_server_close",   "second server connection was closed");
+    is_eq(tap_ev_identifier(ev = test_next_server_event()),      "test_event_server_close",   "first server connection was closed");
+    tap_ev_free(ev);
+    is_eq(tap_ev_identifier(ev = test_next_server_event()),      "test_event_server_close",   "second server connection was closed");
+    tap_ev_free(ev);
     test_case_cleanup();
 }
 
@@ -426,8 +460,8 @@ main(void)
     return 0;
 #else
     plan_tests(86);
-    uint64_t start_allocations = sxe_allocations;
-    sxe_alloc_diagnostics      = true;
+    uint64_t start_allocations = kit_memory_allocations();
+    KIT_ALLOC_SET_LOG(1);
 
     server_queue = tap_ev_queue_new();
 
@@ -435,9 +469,9 @@ main(void)
     test_case_connection_closed_and_reopened();
     test_case_pool_too_big_to_service();
     test_case_max_capacity();
+    test_plug();
 
-    is(sxe_allocations, start_allocations, "No memory was leaked");
+    is(kit_memory_allocations(), start_allocations, "No memory was leaked");
     return exit_status();
 #endif
 }
-

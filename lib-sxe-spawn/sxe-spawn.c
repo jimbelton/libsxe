@@ -72,7 +72,7 @@ sxe_spawn_init(void)
 /* TODO: Implement sxe_spawn() on Windows */
 #else
 SXE_RETURN
-sxe_spawn(SXE                    * this,
+sxe_spawn(const SXE              * this,
           SXE_SPAWN              * that,
           const char             * command,
           const char             * arg1,
@@ -157,19 +157,8 @@ sxe_spawn(SXE                    * this,
 #endif
 
     if (result == SXE_RETURN_OK) {
-        strncpy(        path, command, sizeof(path) - 1);
-
-        if (arg1) {
-            strncat(    path, " ",     sizeof(path) - 1);
-            strncat(    path, arg1,    sizeof(path) - 1);
-
-            if (arg2) {
-                strncat(path, " ",     sizeof(path) - 1);    /* Coverage exclusion - logging spawn of command with two arguments */
-                strncat(path, arg2,    sizeof(path) - 1);    /* Coverage exclusion - logging spawn of command with two arguments */
-            }
-        }
-
-        SXEL6I("Spawned '%s': pid %d (0x%x)", path, that->pid, that->pid);
+        SXEL6I("Spawned '%s%s%s%s%s': pid %d (0x%x)", command,
+               arg1 ? " " : "", arg1 ?: "", arg2 ? " " : "", arg2 ?: "", that->pid, that->pid);
         SXE_USER_DATA_AS_INT(that->sxe) = that->pid;    /* Give SXE user access to the pid */
     }
 
@@ -183,10 +172,10 @@ SXE_EARLY_OR_ERROR_OUT:
 /* TODO: Implement sxe_spawn_kill() on Windows */
 #else
 SXE_RETURN
-sxe_spawn_kill(SXE_SPAWN * spawn, int sig)
+sxe_spawn_kill(const SXE_SPAWN * spawn, int sig)
 {
     SXE_RETURN result = SXE_RETURN_ERROR_INTERNAL;
-    SXE *      this   = SXE_SPAWN_GET_SXE(spawn);
+    const SXE *this   = SXE_SPAWN_GET_SXE(spawn);
 
     SXE_UNUSED_PARAMETER(this); /* Used only for diagnostics */
     SXE_UNUSED_PARAMETER(sig); /* Used only for diagnostics */

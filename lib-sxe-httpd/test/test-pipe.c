@@ -26,7 +26,8 @@
 #include <string.h>
 
 #include "sxe-httpd.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -80,7 +81,7 @@ evhttp_request(SXE_HTTPD_REQUEST *request,
             method_len, method, url_len, url, version_len, version);
     tap_ev_push(__func__, 3,
                 "request", request,
-                "url", tap_dup(url, url_len),
+                "url", test_leak(tap_dup(url, url_len)),
                 "url_len", url_len);
     SXER7I("return");
 }
@@ -178,7 +179,7 @@ test_event_client_read(SXE * this, int length)
         goto SXE_EARLY_OUT;
     }
 
-    tap_ev_push("test_event_client_read", 2, "buf", tap_dup(SXE_BUF(this), SXE_BUF_USED(this)), "used", SXE_BUF_USED(this));
+    tap_ev_push("test_event_client_read", 2, "buf", test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))), "used", SXE_BUF_USED(this));
 
 SXE_EARLY_OUT:
     SXER6I("return");
@@ -225,19 +226,26 @@ main(void)
     SXEA1(sxe_connect(tcp_client, "127.0.0.1", SXE_LOCAL_PORT(tcp_listener)) == SXE_RETURN_OK, "Failed to connect from client");
 
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "evhttp_connect",                   "HTTPD got connection");
+    tap_ev_free(ev);
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "evhttp_request",                   "HTTPD got request event");
     is_strncmp(TEST_URL, (const char *)tap_ev_arg(ev, "url"), tap_ev_arg(ev, "url_len"),   "Got URL '" TEST_URL "'");
+    tap_ev_free(ev);
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "evhttp_respond",                   "HTTPD ready for response");
     request = SXE_CAST_NOCONST(SXE_HTTPD_REQUEST *, tap_ev_arg(ev, "request"));
+    tap_ev_free(ev);
     sxe_httpd_response_simple(request, evhttp_sent, NULL, 200, "OK", "Pong!\r\n", NULL);
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "evhttp_sent",                      "HTTPD finished responding");
+    tap_ev_free(ev);
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "test_event_client_read",           "Client got read event");
     is_strncmp(tap_ev_arg(ev, "buf"), TEST_HTTP_RESPONSE, tap_ev_arg(ev, "used"),          "Got response '" TEST_HTTP_RESPONSE "'");
+    tap_ev_free(ev);
     sxe_close(tcp_client);
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "evhttp_close",                     "HTTPD got close event");
+    tap_ev_free(ev);
 
     sxe_close(pipe_listener);
     (void)unlink(pipe_name);
+    test_plug();
     return exit_status();
 }
 

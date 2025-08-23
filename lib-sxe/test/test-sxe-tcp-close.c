@@ -22,11 +22,11 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include "mock.h"
+#include "kit-mock.h"
 #include "sxe.h"
 #include "sxe-log.h"
 #include "sxe-socket.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -85,16 +85,18 @@ main(int argc, char *argv[])
     listener  = sxe_new_tcp(NULL, "INADDR_ANY", port, test_event_connected, test_event_read, test_event_close);
     is(sxe_listen(listener), SXE_RETURN_OK, "creation of listener succeeded");
 
-    for (i=0; i < CONCURRENCY; i++) {
+    for (i = 0; i < CONCURRENCY; i++) {
         connectors[i] = sxe_new_tcp(NULL, "INADDR_ANY", 0,    test_event_connected, test_event_read, test_event_close);
         is(sxe_connect(connectors[i], "127.0.0.1", port),  SXE_RETURN_OK, "connection to listener initiated");
         is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_connected", "got 1st connected event; e.g. server");
+        tap_ev_free(event);
         is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_connected", "got 2nd connected event; e.g. client");
+        tap_ev_free(event);
     }
 
-    for (i=0; i < CONCURRENCY; i++) {
+    for (i = 0; i < CONCURRENCY; i++) {
         SXEL1("Write round #%2d ---------------------------------------------------------------------", i);
-        for (j=i; j < CONCURRENCY; j++) {
+        for (j = i; j < CONCURRENCY; j++) {
             char   message_close[] = "CLOSE";
             char   message_hello[] = "HELLO";
             char * message = ( (i == j) ? message_close : message_hello );
@@ -105,10 +107,12 @@ main(int argc, char *argv[])
             is(tap_ev_arg(event, "length")            , 5,                                      "read expected bytes");
             is_strncmp(SXE_BUF(connectees[j]), message, 5,                                      "message in buffer");
             SXE_BUF_CLEAR(connectees[j]);
+            tap_ev_free(event);
 
-            if(i == j) {
+            if (i == j) {
                 is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_close", "got a close event");
                 is(tap_ev_arg(event, "this"), connectors[i],                                    "on the connector");
+                tap_ev_free(event);
             }
         }
 

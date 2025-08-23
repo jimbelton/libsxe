@@ -25,7 +25,8 @@
 
 #include "tap.h"
 #include "sxe-httpd.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
 
 #define TEST_WAIT 5.0
@@ -77,7 +78,7 @@ client_read(SXE * this, int length)
 {
     SXE_UNUSED_PARAMETER(length);
     SXEE6I("%s(length=%u)", __func__, length);
-    tap_ev_push(__func__, 3, "this", this, "buf", tap_dup(SXE_BUF(this), SXE_BUF_USED(this)), "used", SXE_BUF_USED(this));
+    tap_ev_push(__func__, 3, "this", this, "buf", test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))), "used", SXE_BUF_USED(this));
     sxe_buf_clear(this);
     SXER6I("return");
 }
@@ -106,9 +107,11 @@ main(void)
     sxe_connect(c, "127.0.0.1", SXE_LOCAL_PORT(listener));
 
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "client_connect",                   "Client connected to HTTPD");
+    tap_ev_free(ev);
     SXE_WRITE_LITERAL(c, "GET /file HTTP/1.1\r\n\r\n");
     is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "http_respond",                     "HTTPD ready to respond");
     request = SXE_CAST_NOCONST(SXE_HTTPD_REQUEST *, tap_ev_arg(ev, "request"));
+    tap_ev_free(ev);
 
     {
         char        readbuf[65536];
@@ -199,16 +202,20 @@ main(void)
         sxe_httpd_response_add_raw_buffer(request, &buffer4);
         sxe_httpd_response_sendfile(request, fd, sb.st_size, handle_sent, NULL);
         is_eq(test_tap_ev_identifier_wait(TEST_WAIT, &ev), "handle_sent", "HTTPD finished sending");
+        tap_ev_free(ev);
         close(fd);
         sxe_httpd_response_copy_body_data(request, "Hello, world", 0);
         sxe_httpd_response_add_body_buffer(request, &buffer3);
         sxe_httpd_response_end(request, handle_sent, NULL);
         test_process_all_libev_events();
-        ok(tap_ev_shift_next("handle_sent") != NULL, "HTTPD finished request");
+        ok((ev = tap_ev_shift_next("handle_sent")) != NULL, "HTTPD finished request");
+        tap_ev_free(ev);
 
         test_ev_wait_read(TEST_WAIT, &ev, c, "client_read", readbuf, expected_length, "client");
         /* TODO: actually test that we got the correct contents of buf */
     }
+    sxe_httpd_destroy(&httpd);
+    test_plug();
 
     return exit_status();
 }

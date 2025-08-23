@@ -22,6 +22,7 @@
 #include <err.h>
 #include <errno.h>
 #include <stdarg.h>
+#include <stdlib.h>
 #include <sys/time.h>
 
 #if !defined(WINDOWS_NT) && !defined(__APPLE__) && !defined(__FreeBSD__)
@@ -76,5 +77,6 @@ main(void)
 
     diff = (timeval_next.tv_sec - timeval_first.tv_sec) * 1000000 + timeval_next.tv_usec - timeval_first.tv_usec;
     ok(diff <= 50000, "gettimeofday: Clock period %ld is less than 0.05 seconds", diff);
+    free(str);
     return exit_status();
 }

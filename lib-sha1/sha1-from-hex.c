@@ -36,7 +36,7 @@ sha1_from_hex(SOPHOS_SHA1 * sha1, const char * sha1_in_hex)
 }
 
 SXE_RETURN
-sha1_to_hex(SOPHOS_SHA1 * sha1, char * sha1_in_hex, unsigned sha1_in_hex_length)
+sha1_to_hex(const SOPHOS_SHA1 * sha1, char * sha1_in_hex, unsigned sha1_in_hex_length)
 {
     SXE_RETURN result = SXE_RETURN_OK;
 

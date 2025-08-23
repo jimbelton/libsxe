@@ -23,11 +23,11 @@
 #include <stdlib.h>
 #include <unistd.h>   /* for getpid() on Linux */
 
-#include "mock.h"
+#include "kit-mock.h"
 #include "sxe.h"
 #include "sxe-log.h"
 #include "sxe-socket.h"
-#include "sxe-test.h"
+#include "sxe-test-ev.h"
 #include "sxe-util.h"
 #include "tap.h"
 
@@ -104,7 +104,7 @@ main(void)
     char           path[64];
     char           buffer[4096];
     pid_t          pid;
-    tap_ev         event;
+    tap_ev         event1, event2;
     unsigned       i;
 
     plan_tests(73);
@@ -112,29 +112,33 @@ main(void)
     is(sxe_init(), SXE_RETURN_OK,                                                        "sxe_init succeeded");
 
     tcp_listener  = sxe_new_tcp(NULL, "INADDR_ANY", 0, test_event_tcp_connected, test_event_read, test_event_close);
-    ok(tcp_listener != NULL,                                                             "Allocated TCP listener");
-    is(sxe_listen(tcp_listener), SXE_RETURN_OK,                                          "Listening for TCP connections");
+    ok(tcp_listener != NULL,                                                                  "Allocated TCP listener");
+    is(sxe_listen(tcp_listener), SXE_RETURN_OK,                                               "Listening for TCP connections");
     port = SXE_LOCAL_PORT(tcp_listener);
     tcp_connector = sxe_new_tcp(NULL, "INADDR_ANY", 0,    test_event_tcp_connected, test_event_read, test_event_close);
-    ok(tcp_connector != NULL,                                                            "Allocated TCP connector");
-    ok(sxe_connect(tcp_connector, "127.0.0.1", port) == SXE_RETURN_OK,                   "Initiated TCP connection");
+    ok(tcp_connector != NULL,                                                                 "Allocated TCP connector");
+    ok(sxe_connect(tcp_connector, "127.0.0.1", port) == SXE_RETURN_OK,                        "Initiated TCP connection");
 
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(2)), "test_event_tcp_connected",      "One side of the TCP connection");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(5)), "test_event_tcp_connected",      "The other side of the TCP connection");
-    ok(tcp_accepted != NULL,                                                             "TCP connection accepted");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_tcp_connected",  "One side of the TCP connection");
+    is_eq(tap_ev_identifier(event2 = test_tap_ev_shift_wait(5)), "test_event_tcp_connected",  "The other side of the TCP connection");
+    ok(tcp_accepted != NULL,                                                                  "TCP connection accepted");
+    tap_ev_free(event1);
+    tap_ev_free(event2);
 
     pid = getpid();
     snprintf(path, sizeof(path), "/tmp/sxe-test-unix-domain-socket-for-pid-%d", pid);
     pipe_listener  = sxe_new_pipe(NULL, path, test_event_pipe_connected, test_event_read, test_event_close);
-    ok(pipe_listener != NULL,                                                            "Allocated pipe listener");
-    is(sxe_listen(pipe_listener), SXE_RETURN_OK,                                         "Listening for pipe connections");
+    ok(pipe_listener != NULL,                                                                 "Allocated pipe listener");
+    is(sxe_listen(pipe_listener), SXE_RETURN_OK,                                              "Listening for pipe connections");
 
     pipe_connector = sxe_new_pipe(NULL, path, test_event_pipe_connected, test_event_read, test_event_close);
-    ok(pipe_connector != NULL,                                                           "Allocated pipe connector");
-    is(sxe_connect_pipe(pipe_connector), SXE_RETURN_OK,                                  "Connection to pipe listener initiated");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(2)), "test_event_pipe_connected",     "Got 1st pipe connected event");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(2)), "test_event_pipe_connected",     "Got 2nd pipe connected event");
-    ok(pipe_accepted != NULL,                                                            "Pipe connection accepted");
+    ok(pipe_connector != NULL,                                                                "Allocated pipe connector");
+    is(sxe_connect_pipe(pipe_connector), SXE_RETURN_OK,                                       "Connection to pipe listener initiated");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_pipe_connected", "Got 1st pipe connected event");
+    is_eq(tap_ev_identifier(event2 = test_tap_ev_shift_wait(2)), "test_event_pipe_connected", "Got 2nd pipe connected event");
+    ok(pipe_accepted != NULL,                                                                 "Pipe connection accepted");
+    tap_ev_free(event1);
+    tap_ev_free(event2);
 
     ok(recvfrom(pipe_connector->socket, buffer, sizeof(buffer), 0, NULL, NULL) < 0,      "Read on pipe connector failed");
     is(errno, EAGAIN,                                                                    "Read on pipe connector would block");
@@ -145,91 +149,107 @@ main(void)
 
 #   define MESSAGE1 message_2k
     is(sxe_write_pipe(pipe_connector, MESSAGE1, sizeof(MESSAGE1), tcp_accepted->socket),  SXE_RETURN_OK, "Sent a file descriptor");
-    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_read",       "Got a read event");
-    ok(tap_ev_arg(event, "this") == pipe_accepted,                                       "Data was received on accepted pipe");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_read",      "Got a read event");
+    ok(tap_ev_arg(event1, "this") == pipe_accepted,                                      "Data was received on accepted pipe");
     is(SXE_BUF_USED(pipe_accepted), SXE_BUF_SIZE,                                        "Data is %u bytes", SXE_BUF_SIZE);
     ok(memcmp(SXE_BUF(pipe_accepted), MESSAGE1, SXE_BUF_SIZE) == 0,                      "It's got the right stuff");
     ok(tcp_accepted->socket  >= 0,                                                       "Apache's TCP socket is still open");
     ok(pipe_accepted->socket != tcp_accepted->socket,                                    "File descriptors differ");
+    tap_ev_free(event1);
 
     sxe_buf_clear(pipe_accepted);
-    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_read",       "Got a read event");
-    ok(tap_ev_arg(event, "this") == pipe_accepted,                                       "Data was received on accepted pipe");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_read",      "Got a read event");
+    ok(tap_ev_arg(event1, "this") == pipe_accepted,                                      "Data was received on accepted pipe");
     is(SXE_BUF_USED(pipe_accepted), sizeof(message_2k) - SXE_BUF_SIZE,                   "Its the rest of the 2K message");
     ok(memcmp(SXE_BUF(pipe_accepted), &MESSAGE1[SXE_BUF_SIZE], sizeof(message_2k) - SXE_BUF_SIZE) == 0, "The rest looks right");
     sxe_buf_clear(pipe_accepted);
+    tap_ev_free(event1);
 
-    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_close",      "Got a close event");
-    ok(tap_ev_arg(event, "this") == pipe_connector,                                      "Pipe connector was closed");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_close",     "Got a close event");
+    ok(tap_ev_arg(event1, "this") == pipe_connector,                                     "Pipe connector was closed");
     is(sxe_close(tcp_accepted), SXE_RETURN_OK,                                           "Closed TCP connection on Apache side");
     tcp_accepted = NULL;
+    tap_ev_free(event1);
 
 #   define MESSAGE2 "Hello, world"
     is(sxe_write(tcp_connector, MESSAGE2, sizeof(MESSAGE2)), SXE_RETURN_OK,              "EP sent '" MESSAGE2 "' on TCP connection");
-    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_read",       "Got another read event");
-    ok(tap_ev_arg(event, "this") == pipe_accepted,                                       "More data was received on accepted pipe");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_read",      "Got another read event");
+    ok(tap_ev_arg(event1, "this") == pipe_accepted,                                      "More data was received on accepted pipe");
     is_eq(SXE_BUF(pipe_accepted), MESSAGE2,                                              "It's '" MESSAGE2 "'");
     sxe_buf_clear(pipe_accepted);
+    tap_ev_free(event1);
 
     is(sxe_close(tcp_connector), SXE_RETURN_OK,                                          "Closed TCP connection from end-point");
-    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_close",      "Got a close event");
-    ok(tap_ev_arg(event, "this") == pipe_accepted,                                       "Pipe connector was closed");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_close",     "Got a close event");
+    ok(tap_ev_arg(event1, "this") == pipe_accepted,                                      "Pipe connector was closed");
     pipe_accepted = NULL;
+    tap_ev_free(event1);
 
     /* Test sending exactly the receive buffer size */
 
     tcp_connector = sxe_new_tcp(NULL, "INADDR_ANY", 0,    test_event_tcp_connected, test_event_read, test_event_close);
-    ok(tcp_connector != NULL,                                                            "Allocated TCP connector");
-    ok(sxe_connect(tcp_connector, "127.0.0.1", port) == SXE_RETURN_OK,                   "Initiated TCP connection");
+    ok(tcp_connector != NULL,                                                                "Allocated TCP connector");
+    ok(sxe_connect(tcp_connector, "127.0.0.1", port) == SXE_RETURN_OK,                       "Initiated TCP connection");
 
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(2)), "test_event_tcp_connected",      "One side of the TCP connection");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(2)), "test_event_tcp_connected",      "The other side of the TCP connection");
-    ok(tcp_accepted != NULL,                                                             "TCP connection accepted");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_tcp_connected", "One side of the TCP connection");
+    is_eq(tap_ev_identifier(event2 = test_tap_ev_shift_wait(2)), "test_event_tcp_connected", "The other side of the TCP connection");
+    ok(tcp_accepted != NULL,                                                                 "TCP connection accepted");
+    tap_ev_free(event1);
+    tap_ev_free(event2);
 
     pipe_connector = sxe_new_pipe(NULL, path, test_event_pipe_connected, test_event_read, test_event_close);
-    ok(pipe_connector != NULL,                                                           "Allocated pipe connector");
-    is(sxe_connect_pipe(pipe_connector), SXE_RETURN_OK,                                  "Connection to pipe listener initiated");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(2)), "test_event_pipe_connected",     "Got 1st pipe connected event");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(2)), "test_event_pipe_connected",     "Got 2nd pipe connected event");
-    ok(pipe_accepted != NULL,                                                            "Pipe connection accepted");
+    ok(pipe_connector != NULL,                                                                "Allocated pipe connector");
+    is(sxe_connect_pipe(pipe_connector), SXE_RETURN_OK,                                       "Connection to pipe listener initiated");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_pipe_connected", "Got 1st pipe connected event");
+    is_eq(tap_ev_identifier(event2 = test_tap_ev_shift_wait(2)), "test_event_pipe_connected", "Got 2nd pipe connected event");
+    ok(pipe_accepted != NULL,                                                                 "Pipe connection accepted");
+    tap_ev_free(event1);
+    tap_ev_free(event2);
 
     is(sxe_write_pipe(pipe_connector, MESSAGE1, SXE_BUF_SIZE, tcp_accepted->socket),  SXE_RETURN_OK, "Sent exactly max buffer");
-    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_read",       "Got a read event");
-    ok(tap_ev_arg(event, "this") == pipe_accepted,                                       "Data was received on accepted pipe");
-    is(SXE_BUF_USED(pipe_accepted), SXE_BUF_SIZE,                                        "Data is %u bytes", SXE_BUF_SIZE);
-    ok(memcmp(SXE_BUF(pipe_accepted), MESSAGE1, SXE_BUF_SIZE) == 0,                      "It's got the right stuff");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_read",           "Got a read event");
+    ok(tap_ev_arg(event1, "this") == pipe_accepted,                                           "Data was received on accepted pipe");
+    is(SXE_BUF_USED(pipe_accepted), SXE_BUF_SIZE,                                             "Data is %u bytes", SXE_BUF_SIZE);
+    ok(memcmp(SXE_BUF(pipe_accepted), MESSAGE1, SXE_BUF_SIZE) == 0,                           "It's got the right stuff");
+    tap_ev_free(event1);
 
     sxe_buf_clear(pipe_accepted);
-    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_close",      "Got a close event");
-    ok(tap_ev_arg(event, "this") == pipe_connector,                                      "Pipe connector was closed");
-    is(sxe_close(tcp_accepted), SXE_RETURN_OK,                                           "Closed TCP connection on Apache side");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_close",          "Got a close event");
+    ok(tap_ev_arg(event1, "this") == pipe_connector,                                          "Pipe connector was closed");
+    is(sxe_close(tcp_accepted), SXE_RETURN_OK,                                                "Closed TCP connection on Apache side");
     tcp_accepted = NULL;
+    tap_ev_free(event1);
 
-    is(sxe_write(tcp_connector, MESSAGE2, sizeof(MESSAGE2)), SXE_RETURN_OK,              "EP sent '" MESSAGE2 "' on TCP connection");
-    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_read",       "Got another read event");
-    ok(tap_ev_arg(event, "this") == pipe_accepted,                                       "More data was received on accepted pipe");
-    is_eq(SXE_BUF(pipe_accepted), MESSAGE2,                                              "It's '" MESSAGE2 "'");
+    is(sxe_write(tcp_connector, MESSAGE2, sizeof(MESSAGE2)), SXE_RETURN_OK,                   "EP sent '" MESSAGE2 "' on TCP connection");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_read",           "Got another read event");
+    ok(tap_ev_arg(event1, "this") == pipe_accepted,                                           "More data was received on accepted pipe");
+    is_eq(SXE_BUF(pipe_accepted), MESSAGE2,                                                   "It's '" MESSAGE2 "'");
     sxe_buf_clear(pipe_accepted);
+    tap_ev_free(event1);
 
-    is(sxe_close(tcp_connector), SXE_RETURN_OK,                                          "Closed TCP connection from end-point");
-    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_close",      "Got a close event");
-    ok(tap_ev_arg(event, "this") == pipe_accepted,                                       "Pipe connector was closed");
+    is(sxe_close(tcp_connector), SXE_RETURN_OK,                                               "Closed TCP connection from end-point");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_close",          "Got a close event");
+    ok(tap_ev_arg(event1, "this") == pipe_accepted,                                           "Pipe connector was closed");
     pipe_accepted = NULL;
+    tap_ev_free(event1);
 
     /* Test sending exactly the receive buffer size */
 
     pipe_connector = sxe_new_pipe(NULL, path, test_event_pipe_connected, test_event_read, test_event_close);
-    ok(pipe_connector != NULL,                                                           "Allocated pipe connector");
-    is(sxe_connect_pipe(pipe_connector), SXE_RETURN_OK,                                  "Connection to pipe listener initiated");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(2)), "test_event_pipe_connected",     "Got 1st pipe connected event");
-    is_eq(tap_ev_identifier(test_tap_ev_shift_wait(2)), "test_event_pipe_connected",     "Got 2nd pipe connected event");
-    ok(pipe_accepted != NULL,                                                            "Pipe connection accepted");
+    ok(pipe_connector != NULL,                                                                "Allocated pipe connector");
+    is(sxe_connect_pipe(pipe_connector), SXE_RETURN_OK,                                       "Connection to pipe listener initiated");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_pipe_connected", "Got 1st pipe connected event");
+    is_eq(tap_ev_identifier(event2 = test_tap_ev_shift_wait(2)), "test_event_pipe_connected", "Got 2nd pipe connected event");
+    ok(pipe_accepted != NULL,                                                                 "Pipe connection accepted");
+    tap_ev_free(event1);
+    tap_ev_free(event2);
 
-    is(sxe_write(pipe_connector, MESSAGE2, sizeof(MESSAGE2)), SXE_RETURN_OK,             "Sent '" MESSAGE2 "' on pipe connection");
-    is_eq(tap_ev_identifier(event = test_tap_ev_shift_wait(2)), "test_event_read",       "Got yet another read event");
-    ok(tap_ev_arg(event, "this") == pipe_accepted,                                       "Data was received on accepted pipe");
-    is_eq(SXE_BUF(pipe_accepted), MESSAGE2,                                              "It's '" MESSAGE2 "'");
+    is(sxe_write(pipe_connector, MESSAGE2, sizeof(MESSAGE2)), SXE_RETURN_OK,                  "Sent '" MESSAGE2 "' on pipe connection");
+    is_eq(tap_ev_identifier(event1 = test_tap_ev_shift_wait(2)), "test_event_read",           "Got yet another read event");
+    ok(tap_ev_arg(event1, "this") == pipe_accepted,                                           "Data was received on accepted pipe");
+    is_eq(SXE_BUF(pipe_accepted), MESSAGE2,                                                   "It's '" MESSAGE2 "'");
     sxe_buf_clear(pipe_accepted);
+    tap_ev_free(event1);
 
     is(sxe_fini(), SXE_RETURN_OK, "finished with sxe");
     unlink(path);

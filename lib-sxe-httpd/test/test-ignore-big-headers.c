@@ -55,7 +55,9 @@ test_case(const char * tapname, const char * request, unsigned count)
 
     is_eq(test_tap_ev_queue_identifier_wait(q_client, TEST_WAIT, &event), "client_connect", "Got a client connected event");
     is(tap_ev_arg(event, "this"), client, "It's the client");
+    tap_ev_free(event);
     is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &event), "h_connect", "Got a server connected event");
+    tap_ev_free(event);
 
     test_sxe_send(client, request, strlen(request), client_sent, "client_sent", q_client, TEST_WAIT, &event);
 
@@ -63,16 +65,20 @@ test_case(const char * tapname, const char * request, unsigned count)
         is_eq(test_tap_ev_queue_identifier_wait(q_httpd , TEST_WAIT, &event), "h_header", "HTTPD: header event (a)"         );
         is_strncmp(tap_ev_arg(event, "key"  ), "Good"   , SXE_LITERAL_LENGTH( "Good"   ), "HTTPD: header was 'Good'"        );
         is_strncmp(tap_ev_arg(event, "value"), "Header" , SXE_LITERAL_LENGTH( "Header" ), "HTTPD: header value was 'Header'");
+        tap_ev_free(event);
 
         is_eq(test_tap_ev_queue_identifier_wait(q_httpd , TEST_WAIT, &event), "h_header", "HTTPD: header event (b)"         );
         is_strncmp(tap_ev_arg(event, "key"  ), "Another", SXE_LITERAL_LENGTH( "Another"), "HTTPD: header was 'Another'"     );
         is_strncmp(tap_ev_arg(event, "value"), "Foo"    , SXE_LITERAL_LENGTH( "Foo"    ), "HTTPD: header value was 'Foo'"   );
+        tap_ev_free(event);
     }
 
     is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &event), "h_respond", "HTTPD: respond event");
+    tap_ev_free(event);
 
     sxe_close(client);
     is_eq(test_tap_ev_queue_identifier_wait(q_httpd, TEST_WAIT, &event), "h_close", "HTTPD: close event");
+    tap_ev_free(event);
 }
 
 int
@@ -103,6 +109,8 @@ main(void)
     }
 
     sxe_close(listener);
+    sxe_httpd_destroy(&httpd);
+
     return exit_status();
 }
 

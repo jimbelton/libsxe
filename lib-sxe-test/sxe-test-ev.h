@@ -22,13 +22,14 @@
 /* This file contains includable code and should only be used in test programs.
  */
 
+#include <stdlib.h>
+#include <string.h>
+
 #include "ev.h"
-#include "sxe-alloc.h"
+#include "kit-alloc.h"
 #include "sxe-log.h"
 #include "sxe-test-tap-ev.h"
 #include "sxe-util.h"
-#include <stdlib.h>
-#include <string.h>
 
 static __attribute__ ((unused)) void
 test_event_timeout(struct ev_loop * loop, ev_timer * timer, int events)
@@ -87,7 +88,7 @@ test_ev_consume_events(const char * expected, int expected_events)
     unsigned item;
     unsigned event_count = 1;
     unsigned found_event = 0;
-    char *   expected_event_names = sxe_strdup(expected);
+    char *   expected_event_names = kit_strdup(expected);
 
     SXEE6("%s(expected=%s, expected_events=%d)", __func__, expected, expected_events);
 
@@ -101,7 +102,7 @@ test_ev_consume_events(const char * expected, int expected_events)
     SXEL7("%d events", event_count);
 
     /* Construct an array of pointers for our events */
-    event_list = sxe_malloc(event_count * sizeof(char *));
+    event_list = kit_malloc(event_count * sizeof(char *));
     i = 0;
 
     for (item = 0 ; item < event_count ; ++item) {
@@ -143,8 +144,8 @@ SXE_ERROR_OUT:
         tap_ev_free(event);
     }
 
-    sxe_free(event_list);
-    sxe_free(expected_event_names);
+    kit_free(event_list);
+    kit_free(expected_event_names);
     SXER6("return %d", result);
     return result;
 }

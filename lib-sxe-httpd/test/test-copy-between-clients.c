@@ -26,6 +26,7 @@
 #include "tap.h"
 #include "sxe-httpd.h"
 #include "sxe-test.h"
+#include "sxe-test-leak.h"
 #include "sxe-util.h"
 
 #include "common.h"
@@ -2244,7 +2245,7 @@ sender_read(SXE * this, int length)
 {
     SXE_UNUSED_PARAMETER(length);
     SXEE6I("(length=%u)", length);
-    tap_ev_queue_push(q_sender, __func__, 3, "this", this, "buf", tap_dup(SXE_BUF(this), SXE_BUF_USED(this)), "used", SXE_BUF_USED(this));
+    tap_ev_queue_push(q_sender, __func__, 3, "this", this, "buf", test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))), "used", SXE_BUF_USED(this));
     sxe_buf_clear(this);
     SXER6I("return");
 }
@@ -2278,7 +2279,7 @@ receiver_read(SXE * this, int length)
 {
     SXE_UNUSED_PARAMETER(length);
     SXEE6I("(length=%u)", length);
-    tap_ev_queue_push(q_receiver, __func__, 3, "this", this, "buf", tap_dup(SXE_BUF(this), SXE_BUF_USED(this)), "used", SXE_BUF_USED(this));
+    tap_ev_queue_push(q_receiver, __func__, 3, "this", this, "buf", test_leak(tap_dup(SXE_BUF(this), SXE_BUF_USED(this))), "used", SXE_BUF_USED(this));
     sxe_buf_clear(this);
     SXER6I("return");
 }
@@ -2321,14 +2322,17 @@ main(void)
     sender = test_new_tcp(NULL, "0.0.0.0", 0, sender_connect, sender_read, NULL);
     sxe_connect(sender, "127.0.0.1", SXE_LOCAL_PORT(listener));
     is_eq(test_tap_ev_queue_identifier_wait(q_sender, TEST_WAIT, &ev), "sender_connect",                   "Sender connected to HTTPD");
+    tap_ev_free(ev);
 
     receiver = test_new_tcp(NULL, "0.0.0.0", 0, receiver_connect, receiver_read, NULL);
     sxe_connect(receiver, "127.0.0.1", SXE_LOCAL_PORT(listener));
     is_eq(test_tap_ev_queue_identifier_wait(q_receiver, TEST_WAIT, &ev), "receiver_connect",               "Receiver connected to HTTPD");
 
     TEST_SXE_SEND_LITERAL(receiver, "GET /file HTTP/1.1\r\n\r\n", receiver_sent, q_receiver, TEST_WAIT, &ev);
+    tap_ev_free(ev);
     is_eq(test_tap_ev_queue_identifier_wait(q_bridge, TEST_WAIT, &ev), "http_respond",                     "HTTPD ready to respond to receiver");
     receiver_request = SXE_CAST_NOCONST(SXE_HTTPD_REQUEST *, tap_ev_arg(ev, "request"));
+    tap_ev_free(ev);
 
     sxe_buffer_list_construct(&send_buffer_list);
 
@@ -2429,6 +2433,7 @@ main(void)
     sender_request = SXE_CAST_NOCONST(SXE_HTTPD_REQUEST *, tap_ev_arg(ev, "request"));
     sxe_httpd_response_start(sender_request, 200, "OK");
     sxe_httpd_response_end(sender_request, NULL, NULL);
+    test_plug();
 
     return exit_status();
 }
